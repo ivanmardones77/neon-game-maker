@@ -1,5 +1,5 @@
 export type Template = 'platformer' | 'survivor' | 'runner' | 'boss_arena';
-export type ArtStyle = 'classic_cine' | 'rubberhose' | 'sakuga';
+export type ArtStyle = 'classic_cine' | 'rubberhose' | 'sakuga' | 'pixel16';
 
 export interface GameTheme {
   skyTop: string;

@@ -711,6 +711,7 @@ export class GameEngine {
     const spr = this.sprites;
 
     ctx.save();
+    ctx.imageSmoothingEnabled = this.spec.artStyle !== 'pixel16';
     if (this.shakeTimer > 0) ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
 
     // Fondo atmosférico

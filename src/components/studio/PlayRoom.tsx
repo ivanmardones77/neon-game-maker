@@ -35,7 +35,7 @@ export default function PlayRoom({ slug }: { slug: string }) {
         if (!res.ok) throw new Error(row.error || `HTTP ${res.status}`);
         const raw = row.game_spec as GameSpec;
         const s: GameSpec = { ...raw, customPlatforms: normalizePlatforms(raw.customPlatforms) };
-        const spr = await loadSprites(s.theme, s.artStyle, s.sheetDataUrl);
+        const spr = await loadSprites(s.theme, s.artStyle, s.sheetDataUrl, s.heroArchetype, s.spriteSeed ?? 0);
         if (cancelled) return;
         setSpec(s);
         setSprites(spr);

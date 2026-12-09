@@ -1,4 +1,4 @@
-import type { ArtStyle, GameTheme, SpriteSet } from './types';
+import type { ArtStyle, GameTheme, HeroArchetype, SpriteSet } from './types';
 
 export const SPRITE_SIZE = 64;
 const INK = '#090a0f';
@@ -10,148 +10,276 @@ export function createCanvas(w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
-/** Héroe procedural RGBA 64×64: 0 idle, 1 correr, 2 salto, 3 corte smear. */
-export function drawHeroSpriteFrame(frameIdx: number, theme: GameTheme, artStyle: ArtStyle): HTMLCanvasElement {
-  const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
-  const ctx = c.getContext('2d')!;
-  const is1930s = artStyle === 'rubberhose';
-  const isSakuga = artStyle === 'sakuga';
+/** Estética tipo cel-shading/tinta: sprites procedurales RGBA 64×64 (0 idle, 1 correr, 2 salto, 3 corte smear). */
+function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill?: boolean, stroke?: boolean) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+  if (fill) ctx.fill();
+  if (stroke) ctx.stroke();
+}
 
-  const squashX = frameIdx === 2 ? 0.85 : frameIdx === 3 ? (isSakuga ? 1.32 : 1.2) : 1.0;
-  const squashY = frameIdx === 2 ? 1.18 : frameIdx === 3 ? 0.86 : 1.0;
-  const bounceY = frameIdx === 1 ? -3 : frameIdx === 2 ? -6 : 0;
+function applyStylePostEffect(canvas: HTMLCanvasElement, artStyle: ArtStyle, glow: string, frameIdx = 0): HTMLCanvasElement {
+  if (artStyle === 'pixel16') {
+    // Cuantización real 16-bit Pixel Art
+    const low = createCanvas(20, 20);
+    const lctx = low.getContext('2d')!;
+    lctx.imageSmoothingEnabled = false;
+    lctx.drawImage(canvas, 0, 0, 20, 20);
+
+    const out = createCanvas(canvas.width, canvas.height);
+    const octx = out.getContext('2d')!;
+    octx.imageSmoothingEnabled = false;
+    octx.drawImage(low, 0, 0, canvas.width, canvas.height);
+    return out;
+  }
+
+  if (artStyle === 'sakuga') {
+    // Aura energética Sakuga + brillo intenso
+    const out = createCanvas(canvas.width, canvas.height);
+    const octx = out.getContext('2d')!;
+    octx.save();
+    octx.shadowColor = glow || '#fde047';
+    octx.shadowBlur = 8 + (frameIdx % 2) * 4;
+    octx.drawImage(canvas, 0, 0);
+    octx.restore();
+    return out;
+  }
+
+  return canvas;
+}
+
+export function drawHeroSpriteFrame(frameIdx: number, theme: GameTheme, artStyle: ArtStyle, arch: HeroArchetype = 'samurai'): HTMLCanvasElement {
+  const c = createCanvas(64, 64);
+  const ctx = c.getContext('2d')!;
+  const art = artStyle;
+  const is1930s = art === 'rubberhose';
+  const isSakuga = art === 'sakuga';
+
+  // Paleta real según el estilo artístico elegido
+  const heroPrimary = is1930s ? '#f4f1ea' : theme.heroPrimary;
+  const heroSecondary = is1930s ? '#fbbf24' : theme.heroSecondary;
+  const inkCol = is1930s ? '#111113' : '#09090b';
+  const inkWidth = is1930s ? 3.4 : isSakuga ? 2.4 : 2.7;
+
+  const bounce = frameIdx === 1 ? -3 : frameIdx === 2 ? -5 : frameIdx === 3 ? 2 : 0;
+  const sx = frameIdx === 3 ? 1.15 : frameIdx === 2 ? 0.88 : 1.0;
+  const sy = frameIdx === 3 ? 0.85 : frameIdx === 2 ? 1.14 : 1.0;
 
   ctx.save();
-  ctx.translate(32, 56 + bounceY);
-  ctx.scale(squashX, squashY);
+  ctx.translate(32, 56 + bounce);
+  ctx.scale(sx, sy);
+  ctx.lineWidth = inkWidth;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = inkCol;
 
-  // Cola / bufanda
-  ctx.fillStyle = theme.accent;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.4;
+  // Capa / Bufanda dinámica (en Sakuga es mucho más larga y puntiaguda)
+  ctx.fillStyle = heroSecondary;
   ctx.beginPath();
   ctx.moveTo(-6, -26);
-  ctx.quadraticCurveTo(-24, -28 + Math.sin(frameIdx * 1.7) * 7, -26, -12);
-  ctx.lineTo(-8, -14);
+  if (isSakuga) {
+    ctx.lineTo(-30, -32 + frameIdx * 4);
+    ctx.lineTo(-22, -20 + frameIdx * 2);
+    ctx.lineTo(-29, -11 + frameIdx * 3);
+  } else {
+    ctx.quadraticCurveTo(-24, -28 + frameIdx * 3, -26, -14 + frameIdx * 2);
+  }
+  ctx.lineTo(-8, -16);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Piernas
-  const legSwing = frameIdx === 1 ? 6 : frameIdx === 2 ? -5 : 0;
-  ctx.lineCap = 'round';
-  ctx.lineWidth = is1930s ? 4.5 : 5;
-  ctx.strokeStyle = INK;
-  ctx.beginPath();
-  ctx.moveTo(-6, -12); ctx.lineTo(-8 - legSwing, 0);
-  ctx.moveTo(6, -12); ctx.lineTo(8 + legSwing, 0);
-  ctx.stroke();
-
-  // Torso
-  ctx.fillStyle = theme.heroPrimary;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.roundRect(-12, -30, 24, 20, 8);
-  ctx.fill();
-  ctx.stroke();
-
-  // Cabeza
-  ctx.beginPath();
-  ctx.arc(2, -38, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Orejas
-  ctx.beginPath();
-  ctx.moveTo(-8, -46); ctx.lineTo(-10, -55); ctx.lineTo(-1, -48);
-  ctx.moveTo(10, -46); ctx.lineTo(12, -55); ctx.lineTo(4, -48);
-  ctx.fill();
-  ctx.stroke();
-
-  // Visera / antifaz
-  ctx.fillStyle = theme.heroSecondary;
-  ctx.beginPath();
-  ctx.roundRect(-3, -42, 16, 7, 3.5);
-  ctx.fill();
-  ctx.stroke();
-
-  // Estela del corte smear
-  if (frameIdx === 3) {
-    ctx.strokeStyle = theme.heroSecondary;
-    ctx.lineWidth = isSakuga ? 6 : 4;
+  // Piernas (en 1930s son curvas "rubber-hose" con zapatos grandes)
+  const legSwing = (frameIdx === 1 ? 6 : frameIdx === 3 ? -6 : 0);
+  if (is1930s) {
     ctx.beginPath();
-    ctx.arc(14, -24, 18, -1.1, 1.1);
+    ctx.moveTo(-7, -14); ctx.quadraticCurveTo(-12 + legSwing, -7, -9 + legSwing, -2);
+    ctx.moveTo(7, -14); ctx.quadraticCurveTo(12 - legSwing, -7, 9 - legSwing, -2);
     ctx.stroke();
+    ctx.fillStyle = '#f4f1ea';
+    drawRoundRect(ctx, -15 + legSwing, -5, 11, 6, 3, true, true);
+    drawRoundRect(ctx, 4 - legSwing, -5, 11, 6, 3, true, true);
+  } else if (arch !== 'ghost') {
+    ctx.fillStyle = heroPrimary;
+    drawRoundRect(ctx, -11 + legSwing * 0.5, -14, 8, 14, 3, true, true);
+    drawRoundRect(ctx, 3 - legSwing * 0.5, -14, 8, 14, 3, true, true);
   }
 
+  // Silueta del Cuerpo y Cabeza según Arquetipo
+    ctx.fillStyle = heroPrimary;
+
+  if (arch === 'mecha') {
+    drawRoundRect(ctx, -15, -35, 30, 23, 4, true, true);
+    drawRoundRect(ctx, -12, -52, 24, 17, 5, true, true);
+    ctx.beginPath(); ctx.moveTo(0, -52); ctx.lineTo(0, -61); ctx.stroke();
+    ctx.fillStyle = heroSecondary;
+    ctx.beginPath(); ctx.arc(0, -61, 3, 0, Math.PI * 2); ctx.fill();
+  } else if (arch === 'witch') {
+    drawRoundRect(ctx, -12, -33, 24, 21, 9, true, true);
+    ctx.beginPath(); ctx.arc(1, -40, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = heroSecondary;
+    ctx.beginPath();
+    ctx.moveTo(-17, -47); ctx.lineTo(1, -63); ctx.lineTo(19, -47);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (arch === 'frog') {
+    drawRoundRect(ctx, -14, -34, 28, 22, 10, true, true);
+    ctx.beginPath(); ctx.arc(1, -41, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = heroSecondary;
+    ctx.beginPath();
+    ctx.arc(-6, -53, 4.5, 0, Math.PI * 2);
+    ctx.arc(8, -53, 4.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  } else if (arch === 'ghost') {
+    ctx.beginPath();
+    ctx.arc(1, -38, 15, Math.PI, 0);
+    ctx.lineTo(16, -6);
+    ctx.lineTo(8, -12);
+    ctx.lineTo(0, -5);
+    ctx.lineTo(-8, -12);
+    ctx.lineTo(-15, -6);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (arch === 'pirate') {
+    drawRoundRect(ctx, -13, -34, 26, 22, 8, true, true);
+    ctx.beginPath(); ctx.arc(1, -41, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = inkCol;
+    ctx.beginPath();
+    ctx.moveTo(-16, -48); ctx.quadraticCurveTo(1, -61, 18, -48);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else {
+    // Samurái / Felino
+    drawRoundRect(ctx, -13, -34, 26, 22, 8, true, true);
+    ctx.beginPath(); ctx.arc(2, -41, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-8, -50); ctx.lineTo(-10, -59); ctx.lineTo(-1, -52);
+    ctx.moveTo(11, -50); ctx.lineTo(13, -59); ctx.lineTo(4, -52);
+    ctx.fill(); ctx.stroke();
+  }
+
+  // Sombra Cel-Shading en Cine 2D
+  if (art === 'classic_cine') {
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.22)';
+    ctx.fillRect(-12, -22, 24, 9);
+  }
+
+  // Ojos / Visor según estilo
+  if (is1930s) {
+    // Ojos vintage Pie-Cut 1930s
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, -42, 4.5, 0, Math.PI * 2);
+    ctx.arc(9, -42, 4.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#111113';
+    ctx.beginPath();
+    ctx.moveTo(1, -42); ctx.arc(1, -42, 3.2, 0.3, Math.PI * 1.8);
+    ctx.moveTo(10, -42); ctx.arc(10, -42, 3.2, 0.3, Math.PI * 1.8);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = isSakuga ? '#ffffff' : '#fef08a';
+    drawRoundRect(ctx, -3, -45, 16, 7, 3.5, true, true);
+  }
+
+  // Arma / Espada
+  ctx.strokeStyle = heroSecondary;
+  ctx.lineWidth = isSakuga ? 4.2 : 3.0;
+  ctx.beginPath();
+  ctx.moveTo(11, -24);
+  ctx.lineTo(26, frameIdx === 2 ? -40 : -15);
+  ctx.stroke();
+
   ctx.restore();
-  return c;
+  return applyStylePostEffect(c, art, theme.heroSecondary, frameIdx);
 }
 
-export function drawEnemySpriteFrame(frameIdx: number, theme: GameTheme): HTMLCanvasElement {
-  const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
+export function drawEnemySpriteFrame(frameIdx: number, theme: GameTheme, artStyle: ArtStyle, seed = 0): HTMLCanvasElement {
+  const c = createCanvas(64, 64);
   const ctx = c.getContext('2d')!;
-  const pulse = frameIdx === 1 ? 1.12 : 0.94;
+  const is1930s = artStyle === 'rubberhose';
+  const enemyPrimary = is1930s ? '#27272a' : theme.enemyPrimary;
+  const accent = is1930s ? '#f4f1ea' : theme.accent;
+  const spikes = 8 + (seed % 4) * 2;
 
   ctx.save();
   ctx.translate(32, 34);
-  ctx.scale(pulse, 2 - pulse);
+  ctx.rotate(frameIdx * (Math.PI / spikes));
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = is1930s ? 3.2 : 2.8;
 
-  ctx.fillStyle = theme.enemyPrimary;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.5;
+  ctx.fillStyle = enemyPrimary;
   ctx.beginPath();
-  ctx.arc(0, 0, 17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  for (let i = 0; i < 6; i++) {
-    const ang = (i / 6) * Math.PI * 2 + frameIdx * 0.4;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(ang) * 16, Math.sin(ang) * 16);
-    ctx.lineTo(Math.cos(ang) * 23, Math.sin(ang) * 23);
-    ctx.stroke();
+  for (let i = 0; i < spikes; i++) {
+    const ang = (i / spikes) * Math.PI * 2;
+    const r = i % 2 === 0 ? 22 : 13;
+    const px = Math.cos(ang) * r;
+    const py = Math.sin(ang) * r;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   }
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(-5, -2, 3.5, 0, Math.PI * 2);
-  ctx.arc(5, -2, 3.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
-  return c;
-}
-
-export function drawItemSprite(theme: GameTheme): HTMLCanvasElement {
-  const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
-  const ctx = c.getContext('2d')!;
-  ctx.save();
-  ctx.translate(32, 32);
-  ctx.fillStyle = theme.itemPrimary;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(0, -16); ctx.lineTo(13, 0); ctx.lineTo(0, 16); ctx.lineTo(-13, 0);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.fillStyle = accent;
   ctx.beginPath();
-  ctx.arc(-3, -4, 3, 0, Math.PI * 2);
+  ctx.arc(0, 0, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(-5, -2, 10, 4);
+  ctx.restore();
+  return applyStylePostEffect(c, artStyle, theme.heroSecondary, frameIdx);
+}
+
+export function drawItemSprite(theme: GameTheme, artStyle: ArtStyle): HTMLCanvasElement {
+  const c = createCanvas(64, 64);
+  const ctx = c.getContext('2d')!;
+  const is1930s = artStyle === 'rubberhose';
+  const itemPrimary = is1930s ? '#f4f1ea' : theme.itemPrimary;
+
+  ctx.save();
+  ctx.translate(32, 32);
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = 2.6;
+
+  ctx.fillStyle = itemPrimary;
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.lineTo(14, 0);
+  ctx.lineTo(0, 18);
+  ctx.lineTo(-14, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.beginPath();
+  ctx.moveTo(0, -12);
+  ctx.lineTo(7, -2);
+  ctx.lineTo(0, 4);
+  ctx.closePath();
   ctx.fill();
   ctx.restore();
-  return c;
+  return applyStylePostEffect(c, artStyle, theme.heroSecondary, 0);
 }
 
 /** Sprites 100 % locales (0 ms, sin API). */
-export function buildSpritesLocal(theme: GameTheme, artStyle: ArtStyle): SpriteSet {
+export function buildSpritesLocal(
+  theme: GameTheme,
+  artStyle: ArtStyle,
+  arch: HeroArchetype = 'samurai',
+  seed = 0
+): SpriteSet {
   return {
-    heroFrames: [0, 1, 2, 3].map(i => drawHeroSpriteFrame(i, theme, artStyle)),
-    enemyFrames: [0, 1].map(i => drawEnemySpriteFrame(i, theme)),
-    itemCanvas: drawItemSprite(theme)
+    heroFrames: [0, 1, 2, 3].map(i => drawHeroSpriteFrame(i, theme, artStyle, arch)),
+    enemyFrames: [0, 1].map(i => drawEnemySpriteFrame(i, theme, artStyle, seed)),
+    itemCanvas: drawItemSprite(theme, artStyle)
   };
 }
 
@@ -201,9 +329,11 @@ export function sheetFromFrames(frames: HTMLCanvasElement[]): HTMLCanvasElement 
 export async function loadSprites(
   theme: GameTheme,
   artStyle: ArtStyle,
-  sheetDataUrl?: string | null
+  sheetDataUrl?: string | null,
+  arch: HeroArchetype = 'samurai',
+  seed = 0
 ): Promise<SpriteSet> {
-  const set = buildSpritesLocal(theme, artStyle);
+  const set = buildSpritesLocal(theme, artStyle, arch, seed);
   if (sheetDataUrl) {
     try {
       const img = await loadImage(sheetDataUrl);

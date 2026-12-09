@@ -1,8 +1,8 @@
 import { GAME_PRESETS, type GamePreset } from '@/lib/presets';
-import type { GameSpec, Platform } from './types';
+import type { GameSpec, HeroArchetype, Platform } from './types';
 
 export function specFromPreset(p: GamePreset): GameSpec {
-  return {
+  const base: GameSpec = {
     slug: p.slug,
     title: p.title,
     prompt: p.prompt,
@@ -13,6 +13,7 @@ export function specFromPreset(p: GamePreset): GameSpec {
     customPlatforms: [],
     sheetDataUrl: null
   };
+  return parseCharacterAndStylePrompt(base, p.prompt, { archetypeOnly: true });
 }
 
 export function findPresetByPrompt(prompt: string): GamePreset | undefined {
@@ -62,6 +63,72 @@ export function deriveSpecFromPrompt(base: GameSpec, rawPrompt: string): GameSpe
   }
 
   return { ...base, prompt, title, slug, theme };
+}
+
+
+// ---------------------------------------------------------------- personaje y estilo desde texto
+
+/**
+ * Interpreta una descripción de personaje/estilo (paso 2) y devuelve un spec con
+ * estilo artístico, silueta del héroe y paleta elemental ajustados.
+ * `archetypeOnly` solo cambia la silueta (se usa al cargar presets para respetar su paleta).
+ */
+export function parseCharacterAndStylePrompt(
+  spec: GameSpec,
+  rawText: string,
+  opts: { archetypeOnly?: boolean } = {}
+): GameSpec {
+  const t = rawText.toLowerCase();
+  const has = (...words: string[]) => words.some(w => t.includes(w));
+  let artStyle = spec.artStyle;
+  let heroArchetype: HeroArchetype = spec.heroArchetype ?? 'samurai';
+  const theme = { ...spec.theme };
+
+  if (!opts.archetypeOnly) {
+    if (has('1930', 'cuphead', 'tinta', 'vintage', 'blanco y negro')) artStyle = 'rubberhose';
+    else if (has('sakuga', 'anime', 'neon', 'neón', 'cyber')) artStyle = 'sakuga';
+    else if (has('pixel', 'retro', '16-bit', '8-bit')) artStyle = 'pixel16';
+    else if (has('cine', 'disney', 'cel')) artStyle = 'classic_cine';
+  }
+
+  if (has('robot', 'mecha', 'androide', 'ciborg')) heroArchetype = 'mecha';
+  else if (has('mago', 'bruja', 'hechicero')) heroArchetype = 'witch';
+  else if (has('rana', 'sapo', 'caballero')) heroArchetype = 'frog';
+  else if (has('fantasma', 'esqueleto', 'espectro')) heroArchetype = 'ghost';
+  else if (has('pirata', 'corsario', 'capitán')) heroArchetype = 'pirate';
+  else if (has('ninja', 'samurai', 'samurái', 'gato', 'zorro')) heroArchetype = 'samurai';
+
+  if (!opts.archetypeOnly) {
+    if (has('fuego', 'lava', 'rojo', 'dragón')) {
+      theme.heroPrimary = '#f97316'; theme.heroSecondary = '#fde047';
+    } else if (has('hielo', 'agua', 'azul', 'espacial')) {
+      theme.heroPrimary = '#38bdf8'; theme.heroSecondary = '#e0f2fe';
+    } else if (has('veneno', 'bosque', 'verde', 'planta')) {
+      theme.heroPrimary = '#34d399'; theme.heroSecondary = '#bef264';
+    } else if (has('violeta', 'astral', 'sombra', 'morado')) {
+      theme.heroPrimary = '#a855f7'; theme.heroSecondary = '#f472b6';
+    }
+  }
+  return { ...spec, artStyle, heroArchetype, theme };
+}
+
+const ARCHETYPES: HeroArchetype[] = ['samurai', 'mecha', 'witch', 'frog', 'ghost', 'pirate'];
+const RANDOM_PALETTES = [
+  { heroPrimary: '#38bdf8', heroSecondary: '#f472b6', enemyPrimary: '#f97316', itemPrimary: '#34d399' },
+  { heroPrimary: '#a855f7', heroSecondary: '#fde047', enemyPrimary: '#ef4444', itemPrimary: '#38bdf8' },
+  { heroPrimary: '#34d399', heroSecondary: '#fbbf24', enemyPrimary: '#ec4899', itemPrimary: '#a3e635' },
+  { heroPrimary: '#fb7185', heroSecondary: '#67e8f9', enemyPrimary: '#8b5cf6', itemPrimary: '#fde047' }
+];
+
+/** «Generar sprites nuevos aleatorios»: siguiente silueta + paleta + semilla de enemigo. */
+export function regenerateSprites(spec: GameSpec): GameSpec {
+  const spriteSeed = (spec.spriteSeed ?? 0) + 1;
+  return {
+    ...spec,
+    spriteSeed,
+    heroArchetype: ARCHETYPES[spriteSeed % ARCHETYPES.length],
+    theme: { ...spec.theme, ...RANDOM_PALETTES[spriteSeed % RANDOM_PALETTES.length] }
+  };
 }
 
 // ---------------------------------------------------------------- compartir por URL

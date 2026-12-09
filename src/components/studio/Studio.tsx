@@ -6,7 +6,7 @@ import { GAME_PRESETS, TEMPLATE_LABELS, type ArtStyle, type GamePreset, type Tem
 import { proceduralBgm, soundSynth } from '@/lib/game/audio';
 import {
   buildNeonSqlInsert, decodeSpecFromHash, deriveSpecFromPrompt, encodeSpecForHash,
-  normalizePlatforms, specFromPreset
+  normalizePlatforms, parseCharacterAndStylePrompt, regenerateSprites, specFromPreset
 } from '@/lib/game/spec';
 import {
   downloadCanvasPng, framesFromUpload, loadImage, loadSprites, sheetFromFrames
@@ -27,7 +27,8 @@ const SAMPLE_BOARD = [
 const ART_STYLES: { id: ArtStyle; label: string }[] = [
   { id: 'classic_cine', label: '🎬 Cine 2D' },
   { id: 'rubberhose', label: '✒️ 1930s Ink' },
-  { id: 'sakuga', label: '🔥 Sakuga' }
+  { id: 'sakuga', label: '🔥 Sakuga' },
+  { id: 'pixel16', label: '👾 Pixel 16-bit' }
 ];
 const TEMPLATES: { id: Template; label: string }[] = [
   { id: 'platformer', label: '🏃 Plataformas' },
@@ -37,19 +38,20 @@ const TEMPLATES: { id: Template; label: string }[] = [
 ];
 const STEPS = ['Idea', 'Sprites', 'Ajustes', 'Publicar'];
 
-function Thumb({ source, label }: { source: HTMLCanvasElement | null | undefined; label: string }) {
+function Thumb({ source, label, pixelated }: { source: HTMLCanvasElement | null | undefined; label: string; pixelated?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = !pixelated;
     ctx.clearRect(0, 0, 64, 64);
     if (source) ctx.drawImage(source, 0, 0);
-  }, [source]);
+  }, [source, pixelated]);
   return (
     <div className="bg-forge-950 border border-forge-800 rounded-xl p-2.5 flex flex-col items-center gap-1.5">
       <div className="w-full h-16 checker-dark rounded-lg flex items-center justify-center overflow-hidden">
-        <canvas ref={ref} width={64} height={64} className="w-14 h-14 object-contain" />
+        <canvas ref={ref} width={64} height={64} className={`w-14 h-14 object-contain ${pixelated ? 'pixelated' : ''}`} />
       </div>
       <span className="text-[11px] font-semibold text-zinc-200">{label}</span>
     </div>
@@ -81,6 +83,7 @@ export default function Studio() {
   const [resetTick, setResetTick] = useState(0);
   const [publishedTick, setPublishedTick] = useState(0);
   const [ghost, setGhost] = useState<GhostFrame[] | null>(null);
+  const [spritePrompt, setSpritePrompt] = useState('');
 
   const effectiveSheet = painterEnabled ? pixelSheet : customSheet;
   const fullSpec = useMemo<GameSpec>(() => ({ ...spec, sheetDataUrl: effectiveSheet }), [spec, effectiveSheet]);
@@ -110,9 +113,10 @@ export default function Studio() {
   // Sprites RGBA: procedurales por tema/estilo, con hoja personalizada opcional
   useEffect(() => {
     let cancelled = false;
-    loadSprites(spec.theme, spec.artStyle, effectiveSheet).then(s => { if (!cancelled) setSprites(s); });
+    loadSprites(spec.theme, spec.artStyle, effectiveSheet, spec.heroArchetype, spec.spriteSeed ?? 0)
+      .then(s => { if (!cancelled) setSprites(s); });
     return () => { cancelled = true; };
-  }, [spec.theme, spec.artStyle, effectiveSheet]);
+  }, [spec.theme, spec.artStyle, effectiveSheet, spec.heroArchetype, spec.spriteSeed]);
 
   // Reinicio de partida tras cambiar spec (los efectos de GameStage ya han aplicado el spec)
   useEffect(() => {
@@ -147,10 +151,36 @@ export default function Studio() {
     setResetTick(t => t + 1);
   };
 
+  const applySpritePrompt = () => {
+    const val = spritePrompt.trim();
+    if (!val) return;
+    setSpec(s => parseCharacterAndStylePrompt(s, val));
+    setStatus(`✓ Personaje y estilo aplicados desde «${val}».`);
+  };
+
+  const regenSprites = () => {
+    setSpec(s => regenerateSprites(s));
+    setCustomSheet(null);
+    setPainterEnabled(false);
+  };
+
+  const randomPreset = () => {
+    const pool = GAME_PRESETS.filter(p => p.id !== selectedPresetId);
+    applyPreset(pool[Math.floor(Math.random() * pool.length)]);
+  };
+
+  const liveTest = () => {
+    setStep(2);
+    regenSprites();
+    setResetTick(t => t + 1);
+    setTimeout(() => stageRef.current?.getEngine()?.jump(), 450);
+    setTimeout(() => stageRef.current?.getEngine()?.attack(), 650);
+  };
+
   const buildGame = async () => {
     setBuilding(true);
     setStatus('⚡ Compilando GameSpec JSONB y generando sprites RGBA 4-canales...');
-    const derived = deriveSpecFromPrompt(spec, promptText);
+    const derived = parseCharacterAndStylePrompt(deriveSpecFromPrompt(spec, promptText), promptText);
     setSpec(derived);
     try {
       if (apiKey) {
@@ -319,6 +349,10 @@ export default function Studio() {
               className={`${btnTop} font-mono bg-forge-800 hover:bg-forge-700 text-amber-300 border-forge-700`}>
               🔊 SFX: {sfxOn ? 'ON' : 'OFF'}
             </button>
+            <button type="button" onClick={liveTest} title="Prueba automática en vivo: sprites nuevos + nivel + salto y ataque"
+              className={`${btnTop} bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-300 border-fuchsia-500/35`}>
+              🧪 Probar
+            </button>
             <button type="button" onClick={toggleEditor} title="Pulsar [E] para dibujar plataformas o trampolines con el ratón"
               className={`${btnTop} bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35`}>
               ✏️ Editor [E]: {editorOn ? 'ON' : 'OFF'}
@@ -374,6 +408,10 @@ export default function Studio() {
               </div>
 
               <PresetGallery selectedId={selectedPresetId} onSelect={applyPreset} />
+              <button type="button" onClick={randomPreset}
+                className="w-full py-2 px-3 rounded-xl bg-forge-950 hover:bg-forge-850 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition cursor-pointer">
+                🎲 Juego aleatorio al instante
+              </button>
 
               <div>
                 <label htmlFor="gamePromptInput" className="block text-xs font-semibold text-zinc-200 mb-1">O describe tu propio mundo:</label>
@@ -422,7 +460,7 @@ export default function Studio() {
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-200 mb-1.5">Acabado de animación:</label>
-                <div className="grid grid-cols-3 gap-1.5 bg-forge-950 p-1.5 rounded-xl border border-forge-800">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-forge-950 p-1.5 rounded-xl border border-forge-800">
                   {ART_STYLES.map(a => (
                     <button key={a.id} type="button" onClick={() => setSpec(s => ({ ...s, artStyle: a.id }))}
                       className={`py-1.5 px-2 rounded-lg text-xs cursor-pointer ${
@@ -434,11 +472,33 @@ export default function Studio() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <Thumb source={sprites.heroFrames[0]} label="Héroe (4f)" />
-                <Thumb source={sprites.enemyFrames[0]} label="Enemigo" />
-                <Thumb source={sprites.itemCanvas} label="Orbe" />
+              <div className="bg-forge-950 border border-forge-800 rounded-xl p-2.5 space-y-2">
+                <label htmlFor="spriteStylePromptInput" className="block text-[11px] font-semibold text-emerald-300">
+                  ✍️ Describe el personaje o estilo (ej. «Ninja de fuego», «Pirata 1930», «Robot de hielo»):
+                </label>
+                <div className="flex gap-1.5">
+                  <input id="spriteStylePromptInput" type="text" value={spritePrompt}
+                    onChange={e => setSpritePrompt(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') applySpritePrompt(); }}
+                    placeholder="Ej: Mago espacial con aura violeta..."
+                    className="flex-1 min-w-0 bg-forge-900 border border-forge-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-400" />
+                  <button type="button" onClick={applySpritePrompt}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold text-xs shrink-0 transition cursor-pointer">
+                    Aplicar
+                  </button>
+                </div>
               </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <Thumb source={sprites.heroFrames[0]} label="Héroe (4f)" pixelated={spec.artStyle === 'pixel16'} />
+                <Thumb source={sprites.enemyFrames[0]} label="Enemigo" pixelated={spec.artStyle === 'pixel16'} />
+                <Thumb source={sprites.itemCanvas} label="Orbe" pixelated={spec.artStyle === 'pixel16'} />
+              </div>
+
+              <button type="button" onClick={regenSprites}
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 text-zinc-950 font-extrabold text-xs shadow-md shadow-emerald-500/20 transition cursor-pointer">
+                🎲 Generar Sprites Nuevos Aleatorios (0 € Local)
+              </button>
 
               <PixelPainter enabled={painterEnabled} onEnabledChange={setPainterEnabled} onSheetChange={setPixelSheet} />
 

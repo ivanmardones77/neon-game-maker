@@ -21,7 +21,13 @@ export interface GameSpec {
   customPlatforms: Platform[];
   /** Hoja horizontal de 4 poses (RGBA PNG data URL) opcional: pintor 16×16, subida o Nano Banana 3 */
   sheetDataUrl?: string | null;
+  /** Silueta del héroe procedural */
+  heroArchetype?: HeroArchetype;
+  /** Semilla de variación de sprites (enemigo, regeneración aleatoria) */
+  spriteSeed?: number;
 }
+
+export type HeroArchetype = 'samurai' | 'mecha' | 'witch' | 'frog' | 'ghost' | 'pirate';
 
 export interface GhostFrame {
   x: number;
