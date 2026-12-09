@@ -1,6 +1,6 @@
 # NanoArcade 3 + Neon
 
-Creador de juegos 2D (Next.js 15 + TypeScript + Tailwind) con motor Canvas a 60 FPS, 12 presets,
+Creador de juegos 2D (Next.js 15 + TypeScript + Tailwind) con motor Canvas a 60 FPS, 24 presets,
 pintor pixel 16×16, audio procedural y persistencia en Neon Postgres.
 
 ## Puesta en marcha
