@@ -384,6 +384,20 @@ export function removeSolidBgFromCanvas(src: HTMLCanvasElement, tolerance = 42):
     if (py > 0) pushIfMatch(px, py - 1);
     if (py < h - 1) pushIfMatch(px, py + 1);
   }
+  // Quita el halo verde que queda pegado al borde del personaje
+  const transparent = (x: number, y: number) => x < 0 || y < 0 || x >= w || y >= h || d[(y * w + x) * 4 + 3] === 0;
+  for (let pass = 0; pass < 2; pass++) {
+    const kill: number[] = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (d[i + 3] === 0) continue;
+        if (d[i + 1] > d[i] + 28 && d[i + 1] > d[i + 2] + 28 &&
+            (transparent(x - 1, y) || transparent(x + 1, y) || transparent(x, y - 1) || transparent(x, y + 1))) kill.push(i);
+      }
+    }
+    kill.forEach(i => { d[i + 3] = 0; });
+  }
   ctx.putImageData(img, 0, 0);
   return out;
 }
@@ -415,31 +429,126 @@ export function buildNanoBananaPromptForSlot(slot: SheetSlot, subject: string, a
   const layout = slot === 'enemy' || slot === 'item'
     ? 'Single centered character/item sprite'
     : '4 animation frames arranged in a single horizontal row (left to right), equal cell spacing';
-  return `2D game sprite sheet of (${subject || '2D hero warrior character'}), ${meta.promptAction}. ${layout}, consistent proportions and colors, ${STYLE_DESC[artStyle]}, isolated on a solid pure white background (#FFFFFF), no text, no watermark, no shadows on the background.`;
+  return `2D game sprite sheet of (${subject || '2D hero warrior character'}), ${meta.promptAction}. ${layout}, consistent proportions and colors, ${STYLE_DESC[artStyle]}, isolated on a flat solid bright green background (#00B140), full body in every frame, no text, no watermark, no ground, no shadows.`;
 }
 
-/** Imagen subida → fotogramas 64×64 (tira horizontal de 2-8 cuadros, o imagen única con rebote). */
-export function framesFromImageForSlot(src: HTMLCanvasElement, slot: SheetSlot): HTMLCanvasElement[] {
-  if (slot === 'item' || (slot === 'enemy' && src.width < src.height * 2.2)) {
-    const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
-    c.getContext('2d')!.drawImage(src, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
-    return [c];
+export const SLOT_CELL = 128;
+
+export interface SlotProcessOptions {
+  /** Escala compartida entre las hojas del héroe (para que no cambie de tamaño entre acciones) */
+  heroScale?: number;
+}
+
+/** Busca los N bloques de contenido de una tira por huecos de columnas; une los más cercanos o parte los más anchos. */
+function findFrameRuns(alpha: Uint8ClampedArray, w: number, h: number, n: number): [number, number][] {
+  const dens = new Int32Array(w);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (alpha[y * w + x] > 20) dens[x]++;
+  const runs: [number, number][] = [];
+  let start = -1;
+  for (let x = 0; x < w; x++) {
+    const on = dens[x] > 1;
+    if (on && start < 0) start = x;
+    if (!on && start >= 0) { runs.push([start, x]); start = -1; }
   }
-  if (src.width >= src.height * 2.2) {
-    const count = Math.max(2, Math.min(8, Math.round(src.width / src.height)));
-    const fw = src.width / count;
-    return Array.from({ length: count }, (_, i) => {
-      const fc = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
-      fc.getContext('2d')!.drawImage(src, i * fw, 0, fw, src.height, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  if (start >= 0) runs.push([start, w]);
+  const clean = runs.filter(r => r[1] - r[0] > w * 0.01);
+  if (clean.length === 0) return Array.from({ length: n }, (_, i) => [Math.floor((i * w) / n), Math.floor(((i + 1) * w) / n)] as [number, number]);
+  while (clean.length > n) {
+    let bi = 0, bg = Infinity;
+    for (let i = 0; i < clean.length - 1; i++) {
+      const g = clean[i + 1][0] - clean[i][1];
+      if (g < bg) { bg = g; bi = i; }
+    }
+    clean[bi] = [clean[bi][0], clean[bi + 1][1]];
+    clean.splice(bi + 1, 1);
+  }
+  while (clean.length < n) {
+    let wi = 0, ww = 0;
+    clean.forEach((r, i) => { if (r[1] - r[0] > ww) { ww = r[1] - r[0]; wi = i; } });
+    const [r0, r1] = clean[wi];
+    const lo = r0 + Math.floor((r1 - r0) * 0.3), hi = r0 + Math.floor((r1 - r0) * 0.7);
+    let m = lo;
+    for (let x = lo; x < hi; x++) if (dens[x] < dens[m]) m = x;
+    clean.splice(wi, 1, [r0, m], [m, r1]);
+  }
+  return clean;
+}
+
+/**
+ * Imagen generada o subida → fotogramas cuadrados 128×128 con fondo transparente.
+ * Separa los fotogramas por huecos reales (la IA no los alinea en cuartos exactos),
+ * recorta cada uno y lo encaja alineado al suelo.
+ */
+export function processSlotImage(
+  src: HTMLCanvasElement,
+  slot: SheetSlot,
+  opts: SlotProcessOptions = {}
+): { frames: HTMLCanvasElement[]; heroScale?: number } {
+  const cell = SLOT_CELL;
+  const single = slot === 'item' || (slot === 'enemy' && src.width < src.height * 1.5);
+  const ctx0 = src.getContext('2d')!;
+  const data = ctx0.getImageData(0, 0, src.width, src.height).data;
+  const alpha = new Uint8ClampedArray(src.width * src.height);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+
+  // Tira estrecha (≈cuadrada): una sola imagen
+  if (single) {
+    const bb = bboxOf(alpha, 0, src.width, src.width, src.height);
+    const f = createCanvas(cell, cell);
+    if (bb) {
+      const s = Math.min((cell * 0.94) / (bb[2] - bb[0]), (cell * 0.94) / (bb[3] - bb[1]));
+      const dw = (bb[2] - bb[0]) * s, dh = (bb[3] - bb[1]) * s;
+      f.getContext('2d')!.drawImage(src, bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1], (cell - dw) / 2, (cell - dh) / 2, dw, dh);
+    }
+    if (slot === 'item') return { frames: [f] };
+    const hero4 = [0, 1, 2, 3].map(i => {
+      const fc = createCanvas(cell, cell);
+      const bounce = i === 1 ? -4 : i === 2 ? -8 : i === 3 ? 3 : 0;
+      fc.getContext('2d')!.drawImage(f, 0, bounce);
       return fc;
     });
+    return { frames: slot === 'enemy' ? hero4 : hero4 };
   }
-  return [0, 1, 2, 3].map(i => {
-    const fc = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
-    const bounce = i === 1 ? -3 : i === 2 ? -5 : i === 3 ? 2 : 0;
-    fc.getContext('2d')!.drawImage(src, 4, 4 + bounce, 56, 56);
+
+  const runs = findFrameRuns(alpha, src.width, src.height, 4);
+  const boxes = runs.map(([x0, x1]) => bboxOf(alpha, x0, x1, src.width, src.height));
+  const isHero = slot === 'heroIdle' || slot === 'heroRun' || slot === 'heroJump' || slot === 'heroAttack';
+  const maxH = Math.max(1, ...boxes.map(b => (b ? b[3] - b[1] : 0)));
+  const maxD = Math.max(1, ...boxes.map(b => (b ? Math.max(b[2] - b[0], b[3] - b[1]) : 0)));
+  const base = isHero ? (cell * 0.92) / maxH : (cell * 0.92) / maxD;
+  const scale = isHero && opts.heroScale ? opts.heroScale : base;
+  const frames = boxes.map(b => {
+    const fc = createCanvas(cell, cell);
+    if (!b) return fc;
+    const bw = b[2] - b[0], bh = b[3] - b[1];
+    const s = Math.min(scale, (cell * 0.96) / bw, (cell * 0.96) / bh);
+    const dw = bw * s, dh = bh * s;
+    const dy = isHero || slot === 'enemy' ? cell - dh - 3 : (cell - dh) / 2;
+    fc.getContext('2d')!.drawImage(src, b[0], b[1], bw, bh, (cell - dw) / 2, dy, dw, dh);
     return fc;
   });
+  return { frames, heroScale: isHero ? scale : undefined };
+}
+
+function bboxOf(alpha: Uint8ClampedArray, x0: number, x1: number, w: number, h: number): [number, number, number, number] | null {
+  let minX = x1, minY = h, maxX = x0, maxY = 0, any = false;
+  for (let y = 0; y < h; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (alpha[y * w + x] > 20) {
+        any = true;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return any ? [minX, minY, maxX + 1, maxY + 1] : null;
+}
+
+/** Compatibilidad: devuelve solo los fotogramas. */
+export function framesFromImageForSlot(src: HTMLCanvasElement, slot: SheetSlot, opts: SlotProcessOptions = {}): HTMLCanvasElement[] {
+  return processSlotImage(src, slot, opts).frames;
 }
 
 /** Lee un File de imagen y lo convierte a canvas (con fondo liso eliminado opcionalmente). */
@@ -453,7 +562,7 @@ export async function canvasFromFile(file: File, removeBg: boolean): Promise<HTM
   const img = await loadImage(dataUrl);
   const c = createCanvas(img.width, img.height);
   c.getContext('2d')!.drawImage(img, 0, 0);
-  return removeBg ? removeSolidBgFromCanvas(c, 42) : c;
+  return removeBg ? removeSolidBgFromCanvas(c, 70) : c;
 }
 
 /** Tira horizontal PNG con los fotogramas de una ranura. */
@@ -493,11 +602,12 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 export function framesFromSheet(img: CanvasImageSource & { width: number; height: number }, count?: number): HTMLCanvasElement[] {
   const n = count ?? Math.max(1, Math.min(8, Math.round(img.width / img.height)));
   const fw = img.width / n;
+  const cell = count ? SPRITE_SIZE : Math.max(SPRITE_SIZE, Math.round(img.height));
   return Array.from({ length: n }, (_, i) => {
-    const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
+    const c = createCanvas(cell, cell);
     const ctx = c.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, i * fw, 0, fw, img.height, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
+    ctx.imageSmoothingEnabled = cell <= SPRITE_SIZE ? false : true;
+    ctx.drawImage(img, i * fw, 0, fw, img.height, 0, 0, cell, cell);
     return c;
   });
 }
@@ -517,9 +627,10 @@ export function framesFromUpload(img: HTMLImageElement): HTMLCanvasElement[] {
 }
 
 export function sheetFromFrames(frames: HTMLCanvasElement[]): HTMLCanvasElement {
-  const sheet = createCanvas(SPRITE_SIZE * Math.max(1, frames.length), SPRITE_SIZE);
+  const cell = frames[0]?.width ?? SPRITE_SIZE;
+  const sheet = createCanvas(cell * Math.max(1, frames.length), cell);
   const ctx = sheet.getContext('2d')!;
-  frames.forEach((f, i) => ctx.drawImage(f, i * SPRITE_SIZE, 0));
+  frames.forEach((f, i) => ctx.drawImage(f, i * cell, 0, cell, cell));
   return sheet;
 }
 

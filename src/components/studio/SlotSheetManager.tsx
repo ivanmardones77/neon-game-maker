@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ArtStyle, SheetSlot, SlotSheets, SpriteSet } from '@/lib/game/types';
 import {
   SHEET_SLOT_META, SHEET_SLOT_ORDER, buildNanoBananaPromptForSlot, canvasFromFile,
-  framesFromImageForSlot, stripDataUrl
+  loadImage, processSlotImage, removeSolidBgFromCanvas, stripDataUrl
 } from '@/lib/game/sprites';
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
   subject: string;
   artStyle: ArtStyle;
   onStatus: (msg: string) => void;
+  /** Clave de Gemini (BYOK): si existe se activa la generación con Nano Banana */
+  apiKey: string;
 }
 
 function framesOf(sprites: SpriteSet, slot: SheetSlot): HTMLCanvasElement[] {
@@ -29,9 +31,14 @@ function framesOf(sprites: SpriteSet, slot: SheetSlot): HTMLCanvasElement[] {
 }
 
 /** Gestor de hojas por acción: una ranura por animación, subida de PNG, fondo automático y prompt de Nano Banana. */
-export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subject, artStyle, onStatus }: Props) {
+export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subject, artStyle, onStatus, apiKey }: Props) {
   const [slot, setSlot] = useState<SheetSlot>('heroRun');
   const [autoBg, setAutoBg] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [enemySubject, setEnemySubject] = useState('');
+  const heroScaleRef = useRef<number | undefined>(undefined);
+  const sheetsRef = useRef(sheets);
+  sheetsRef.current = sheets;
   const stripRef = useRef<HTMLCanvasElement | null>(null);
   const meta = SHEET_SLOT_META[slot];
   const frames = framesOf(sprites, slot);
@@ -62,21 +69,82 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
     }
   };
 
+  const putSlot = (target: SheetSlot, src: HTMLCanvasElement) => {
+    const { frames, heroScale } = processSlotImage(src, target, { heroScale: heroScaleRef.current });
+    if (heroScale && !heroScaleRef.current) heroScaleRef.current = heroScale;
+    const url = stripDataUrl(frames);
+    sheetsRef.current = { ...sheetsRef.current, [target]: url };
+    onSheetsChange(sheetsRef.current);
+    return url;
+  };
+
   const onUpload = async (file: File | undefined) => {
     if (!file) return;
     try {
       const src = await canvasFromFile(file, autoBg);
-      const strip = stripDataUrl(framesFromImageForSlot(src, slot));
-      onSheetsChange({ ...sheets, [slot]: strip });
+      putSlot(slot, src);
       onStatus(`✓ Hoja «${meta.short}» cargada${autoBg ? ' (fondo liso eliminado)' : ''}.`);
     } catch {
       onStatus('⚠ No se pudo leer esa imagen.');
     }
   };
 
+  const generateOne = async (target: SheetSlot, referenceDataUrl?: string): Promise<boolean> => {
+    const isSingle = target === 'item';
+    const who = target === 'enemy' ? (enemySubject.trim() || `enemy monster of: ${subject}`) : subject;
+    const prompt = buildNanoBananaPromptForSlot(target, who, artStyle);
+    const res = await fetch('/api/sprites/slot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gemini-key': apiKey },
+      body: JSON.stringify({ prompt, aspectRatio: isSingle || target === 'enemy' ? '1:1' : '4:1', referenceDataUrl })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.imageDataUrl) throw new Error(data.error || `HTTP ${res.status}`);
+    const img = await loadImage(data.imageDataUrl);
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    c.getContext('2d')!.drawImage(img, 0, 0);
+    putSlot(target, removeSolidBgFromCanvas(c, 70));
+    return true;
+  };
+
+  const generateSlot = async () => {
+    if (!apiKey) { onStatus('🔑 Pega tu clave de Gemini en «Usar API Key Nano Banana» para generar con IA.'); return; }
+    setBusy(true);
+    onStatus(`🍌 Generando «${meta.short}» con Nano Banana…`);
+    try {
+      const refSlot = (['heroIdle', 'heroRun', 'heroJump', 'heroAttack'] as SheetSlot[]).find(k => k !== slot && sheetsRef.current[k]);
+      const isHero = slot === 'heroIdle' || slot === 'heroRun' || slot === 'heroJump' || slot === 'heroAttack';
+      await generateOne(slot, isHero && refSlot ? sheetsRef.current[refSlot] : undefined);
+      onStatus(`✓ «${meta.short}» generada con Nano Banana.`);
+    } catch (e) {
+      onStatus(`⚠ ${e instanceof Error ? e.message : 'No se pudo generar'}`);
+    } finally { setBusy(false); }
+  };
+
+  const generateAll = async () => {
+    if (!apiKey) { onStatus('🔑 Pega tu clave de Gemini en «Usar API Key Nano Banana» para generar con IA.'); return; }
+    setBusy(true);
+    heroScaleRef.current = undefined;
+    try {
+      onStatus('🍌 1/7 · Héroe quieto (define al personaje)…');
+      await generateOne('heroIdle');
+      const ref = sheetsRef.current.heroIdle;
+      const rest: SheetSlot[] = ['heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item'];
+      for (let i = 0; i < rest.length; i++) {
+        onStatus(`🍌 ${i + 2}/7 · ${SHEET_SLOT_META[rest[i]].short}…`);
+        await generateOne(rest[i], i < 3 ? ref : undefined);
+      }
+      onStatus('✓ Arte completo generado con Nano Banana. Pulsa «Reiniciar» para probarlo.');
+    } catch (e) {
+      onStatus(`⚠ ${e instanceof Error ? e.message : 'No se pudo generar'}`);
+    } finally { setBusy(false); }
+  };
+
   const reset = () => {
-    const next = { ...sheets };
+    const next = { ...sheetsRef.current };
     delete next[slot];
+    sheetsRef.current = next;
     onSheetsChange(next);
     onStatus(`↺ «${meta.short}» vuelve al sprite generado.`);
   };
@@ -110,6 +178,21 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
         <input type="checkbox" checked={autoBg} onChange={e => setAutoBg(e.target.checked)} className="accent-emerald-400" />
         Quitar fondo liso (blanco/color) al subir
       </label>
+
+      <input type="text" value={enemySubject} onChange={e => setEnemySubject(e.target.value)}
+        placeholder="Enemigo para la IA (ej. demonio rojo manga con alas)"
+        className="w-full bg-forge-900 border border-forge-700 rounded-lg px-2.5 py-1 text-[11px] text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-400" />
+      <div className="grid grid-cols-2 gap-1.5">
+        <button type="button" onClick={() => void generateSlot()} disabled={busy}
+          className="py-1.5 px-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-emerald-200 border border-emerald-500/40 text-[10px] font-bold cursor-pointer">
+          {busy ? '⏳ Generando…' : '🍌 Generar esta ranura'}
+        </button>
+        <button type="button" onClick={() => void generateAll()} disabled={busy}
+          className="py-1.5 px-1 rounded-lg bg-gradient-to-r from-emerald-400 to-cyan-400 disabled:opacity-50 text-zinc-950 border border-emerald-300 text-[10px] font-extrabold cursor-pointer">
+          🍌 Generar todo el arte (7)
+        </button>
+      </div>
+      {!apiKey && <p className="text-[10px] text-amber-300/80">Sin clave: usa «Copiar prompt» + «Subir PNG» (Gemini web) o pega tu clave abajo.</p>}
 
       <div className="grid grid-cols-3 gap-1.5">
         <button type="button" onClick={() => void copyPrompt()}

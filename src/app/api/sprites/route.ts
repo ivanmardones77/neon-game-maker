@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ source: 'local_fallback' });
     }
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent?key=${encodeURIComponent(userApiKey)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${encodeURIComponent(userApiKey)}`;
     const aiResp = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

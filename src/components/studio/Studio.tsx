@@ -129,6 +129,9 @@ export default function Studio() {
     if (resetTick > 0) stageRef.current?.reset();
   }, [resetTick]);
 
+  useEffect(() => {
+    try { if (apiKey) localStorage.setItem('nb3_byok', apiKey); } catch { /* sin storage */ }
+  }, [apiKey]);
   useEffect(() => { soundSynth.enabled = sfxOn; }, [sfxOn]);
   useEffect(() => {
     proceduralBgm.enabled = bgmOn;
@@ -510,7 +513,7 @@ export default function Studio() {
               </button>
 
               <SlotSheetManager sprites={sprites} sheets={slotSheets} onSheetsChange={setSlotSheets}
-                subject={spritePrompt.trim() || spec.prompt} artStyle={spec.artStyle} onStatus={setStatus} />
+                subject={spritePrompt.trim() || spec.prompt} artStyle={spec.artStyle} onStatus={setStatus} apiKey={apiKey} />
 
               <PixelPainter enabled={painterEnabled} onEnabledChange={setPainterEnabled} onSheetChange={setPixelSheet} />
 
@@ -534,7 +537,7 @@ export default function Studio() {
                 <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)}
                   placeholder="Pega tu API Key (vacío = generación instantánea local)"
                   className="mt-2 w-full bg-forge-900 border border-forge-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-emerald-400" />
-                <p className="mt-1.5 text-[10px] text-zinc-500">La clave solo viaja a tu propia API de Next (BYOK) y no se guarda en la base de datos.</p>
+                <p className="mt-1.5 text-[10px] text-zinc-500">La clave se guarda solo en este navegador y viaja a tu propia API de Next (BYOK) únicamente para generar; no se guarda en la base de datos.</p>
               </details>
 
               <div className="pt-1 flex items-center justify-between gap-2">
