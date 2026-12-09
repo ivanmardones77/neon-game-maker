@@ -33,12 +33,26 @@ export interface GamePreset {
   theme: GameTheme;
   physics: GamePhysics;
   /** Silueta del héroe procedural (si se omite se deduce del prompt) */
+  /** Hojas por ranura ya pintadas (URLs públicas): el preset las carga solas */
+  sheets?: Partial<Record<'heroIdle' | 'heroRun' | 'heroJump' | 'heroAttack' | 'vfx' | 'enemy' | 'item', string>>;
   archetype?: 'samurai' | 'mecha' | 'witch' | 'frog' | 'ghost' | 'pirate';
 }
 
 type P = Omit<GamePreset, 'slug'> & { slug?: string };
 
 const RAW: P[] = [
+  {
+    id: 'caballero_manga', emoji: '🛡️', shortTitle: 'Caballero Manga', subtitle: 'Plataformas · Arte manga',
+    title: 'Caballero Manga contra los Demonios', slug: 'caballero-manga-demonios',
+    prompt: 'Un caballero medieval estilo manga con armadura plateada y capa azul lucha contra demonios rojos manga en un castillo nocturno',
+    template: 'platformer', artStyle: 'classic_cine', archetype: 'samurai',
+    theme: { skyTop: '#140a14', skyBot: '#3a1424', ground: '#3b2a30', accent: '#fbbf24', heroPrimary: '#60a5fa', heroSecondary: '#e2e8f0', enemyPrimary: '#ef4444', itemPrimary: '#fbbf24' },
+    physics: { moveSpeed: 280, gravity: 1350, jumpForce: 545, spawnInterval: 1.5, hitstopMs: 55 },
+    sheets: {
+      heroIdle: '/art/caballero/idle.png', heroRun: '/art/caballero/run.png', heroJump: '/art/caballero/jump.png',
+      heroAttack: '/art/caballero/attack.png', vfx: '/art/caballero/vfx.png', enemy: '/art/caballero/enemy.png', item: '/art/caballero/item.png'
+    }
+  },
   {
     id: 'samurai', emoji: '🐱', shortTitle: 'Gato Samurái', subtitle: 'Plataformas · Corte Smear',
     title: 'Templo Astral del Gato Samurái', slug: 'gato-samurai-astral-7f2a',

@@ -11,7 +11,8 @@ export function specFromPreset(p: GamePreset): GameSpec {
     theme: { ...p.theme },
     physics: { ...p.physics },
     customPlatforms: [],
-    sheetDataUrl: null
+    sheetDataUrl: null,
+    ...(p.sheets ? { sheets: { ...p.sheets } } : {})
   };
   const parsed = parseCharacterAndStylePrompt(base, p.prompt, { archetypeOnly: true });
   return p.archetype ? { ...parsed, heroArchetype: p.archetype } : parsed;

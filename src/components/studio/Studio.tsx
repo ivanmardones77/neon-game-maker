@@ -69,7 +69,7 @@ export default function Studio() {
   const [sprites, setSprites] = useState<SpriteSet>(EMPTY_SPRITES);
   const [customSheet, setCustomSheet] = useState<string | null>(null);
   const [pixelSheet, setPixelSheet] = useState<string | null>(null);
-  const [slotSheets, setSlotSheets] = useState<SlotSheets>({});
+  const [slotSheets, setSlotSheets] = useState<SlotSheets>(() => ({ ...(GAME_PRESETS[0].sheets ?? {}) }));
   const [creator, setCreator] = useState('Creador Indie');
   const [painterEnabled, setPainterEnabled] = useState(false);
   const [apiKey, setApiKey] = useState('');
@@ -153,7 +153,7 @@ export default function Studio() {
     setPromptText(p.prompt);
     setSpec(deriveSpecFromPrompt(specFromPreset(p), p.prompt));
     if (!painterEnabled) setCustomSheet(null);
-    setSlotSheets({});
+    setSlotSheets({ ...(p.sheets ?? {}) });
     setStatus(`✓ Preset «${p.shortTitle}» cargado.`);
     setResetTick(t => t + 1);
   };
@@ -344,7 +344,7 @@ export default function Studio() {
                 </span>
               </div>
               <p className="text-[11px] text-zinc-400 hidden sm:block">
-                24 presets · Pintor Pixel 16×16 · Roguelite Draft · Editor Visual · Persistencia Neon Postgres
+                {GAME_PRESETS.length} presets · Pintor Pixel 16×16 · Roguelite Draft · Editor Visual · Persistencia Neon Postgres
               </p>
             </div>
           </div>

@@ -772,7 +772,7 @@ export class GameEngine {
     });
 
     // Enemigos
-    const enemyFrame = spr.enemyFrames[Math.floor(this.animTime * 6) % 2];
+    const enemyFrame = spr.enemyFrames[Math.floor(this.animTime * 6) % Math.max(1, spr.enemyFrames.length)];
     if (enemyFrame) this.enemies.forEach(en => ctx.drawImage(enemyFrame, en.x - 8, en.y - 8, 52, 52));
 
     // Coloso

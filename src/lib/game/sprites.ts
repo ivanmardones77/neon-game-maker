@@ -398,7 +398,7 @@ export const SHEET_SLOT_META: Record<SheetSlot, SlotMeta> = {
   heroJump: { title: '🦘 Héroe · Salto y Caída (Jump)', short: '🦘 Salto', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Agachado] → [F2: Despegue] → [F3: En el Aire] → [F4: Caída]', promptAction: 'jump animation sequence: crouch anticipation, upward leap, mid-air apex, downward fall' },
   heroAttack: { title: '⚔️ Héroe · Ataque / Golpe (Attack)', short: '⚔️ Ataque', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Guardia] → [F2: Carga] → [F3: Corte Smear] → [F4: Recupera]', promptAction: 'dynamic weapon slash attack sequence with anticipation and follow-through' },
   vfx: { title: '💥 VFX · Proyectil / Impacto / Energía', short: '💥 VFX', sizeBadge: '256×64 px (4 cuadros)', guide: '[F1: Chispa] → [F2: Expansión] → [F3: Impacto Max] → [F4: Disipa]', promptAction: 'energy slash projectile and impact burst VFX animation frames' },
-  enemy: { title: '👾 Enemigo Principal', short: '👾 Enemigo', sizeBadge: '128×128 px (1 cuadro o tira)', guide: 'Mirando hacia la izquierda (hacia el jugador) · Fondo transparente', promptAction: 'enemy monster character sprite facing left, menacing silhouette' },
+  enemy: { title: '👾 Enemigo Principal', short: '👾 Enemigo', sizeBadge: '1 cuadro o tira de 2-8', guide: 'Mirando hacia la izquierda (hacia el jugador) · Fondo transparente', promptAction: 'enemy monster character sprite facing left, menacing silhouette' },
   item: { title: '💎 Orbe / Moneda / Coleccionable', short: '💎 Orbe', sizeBadge: '64×64 px (1 cuadro)', guide: 'Gema, moneda o estrella brillante centrada · Fondo transparente', promptAction: 'glowing collectible energy gem / coin icon sprite' }
 };
 
@@ -420,7 +420,7 @@ export function buildNanoBananaPromptForSlot(slot: SheetSlot, subject: string, a
 
 /** Imagen subida → fotogramas 64×64 (tira horizontal de 2-8 cuadros, o imagen única con rebote). */
 export function framesFromImageForSlot(src: HTMLCanvasElement, slot: SheetSlot): HTMLCanvasElement[] {
-  if (slot === 'enemy' || slot === 'item') {
+  if (slot === 'item' || (slot === 'enemy' && src.width < src.height * 2.2)) {
     const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
     c.getContext('2d')!.drawImage(src, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
     return [c];
@@ -489,9 +489,9 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Trocea una tira horizontal en canvas 64×64 (por defecto 4 poses; n = ancho/alto si es más ancha). */
+/** Trocea una tira horizontal en canvas 64×64 (n = ancho/alto, p. ej. 256×64 → 4 poses; imagen cuadrada → 1). */
 export function framesFromSheet(img: CanvasImageSource & { width: number; height: number }, count?: number): HTMLCanvasElement[] {
-  const n = count ?? (img.width >= img.height * 2.2 ? Math.max(1, Math.min(8, Math.round(img.width / img.height))) : 4);
+  const n = count ?? Math.max(1, Math.min(8, Math.round(img.width / img.height)));
   const fw = img.width / n;
   return Array.from({ length: n }, (_, i) => {
     const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
@@ -554,7 +554,7 @@ export async function loadSprites(theme: GameTheme, artStyle: ArtStyle, opts: Lo
       else if (slot === 'heroJump') set.heroJump = frames;
       else if (slot === 'heroAttack') set.heroAttack = frames;
       else if (slot === 'vfx') set.vfxFrames = frames;
-      else if (slot === 'enemy') set.enemyFrames = [frames[0], frames[0]];
+      else if (slot === 'enemy') set.enemyFrames = frames.length > 1 ? frames : [frames[0], frames[0]];
       else if (slot === 'item') set.itemCanvas = frames[0];
     } catch { /* hoja corrupta: se ignora */ }
   }));
