@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { buildZip } from '@/lib/zip';
 import type { ArtStyle, SheetSlot, SlotSheets, SpriteSet } from '@/lib/game/types';
 import {
   SHEET_SLOT_META, SHEET_SLOT_ORDER, buildNanoBananaPromptForSlot, canvasFromFile,
-  loadImage, processEnvImage, processSlotImage, removeSolidBgFromCanvas, stripDataUrl
+  loadImage, processEnvImage, processSlotImage, removeSolidBgFromCanvas, sheetFromFrames, stripDataUrl
 } from '@/lib/game/sprites';
 
 interface Props {
@@ -66,6 +67,65 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
       ctx.strokeRect(i * 64 + 0.5, 0.5, 63, 63);
     });
   }, [frames, artStyle, slot]);
+
+  const montageRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Montaje escénico en vivo: fondo + parallax + suelo + actores, para comprobar que el arte encaja
+  useEffect(() => {
+    const c = montageRef.current;
+    if (!c) return;
+    const ctx = c.getContext('2d')!;
+    const W = c.width, H = c.height;
+    ctx.clearRect(0, 0, W, H);
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#0b091a'); grad.addColorStop(1, '#241336');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    if (sprites.bgCanvas) ctx.drawImage(sprites.bgCanvas, 0, 0, W, H);
+    if (sprites.midBgCanvas) ctx.drawImage(sprites.midBgCanvas, 0, 0, W, H);
+    const gy = H - 26;
+    if (sprites.platCanvas) for (let x = 0; x < W; x += 84) ctx.drawImage(sprites.platCanvas, x, gy, 84, 26);
+    else { ctx.fillStyle = '#1e2235'; ctx.fillRect(0, gy, W, 26); }
+    ctx.imageSmoothingEnabled = artStyle !== 'pixel16';
+    const hero = sprites.heroIdle[0];
+    if (hero) ctx.drawImage(hero, 40, gy - 62, 64, 64);
+    if (sprites.itemCanvas) ctx.drawImage(sprites.itemCanvas, 130, gy - 52, 24, 24);
+    const en = sprites.enemyFrames[0];
+    if (en) { ctx.drawImage(en, W - 190, gy - 50, 52, 52); ctx.drawImage(en, W - 130, gy - 50, 52, 52); }
+    const boss = sprites.bossCanvas || en;
+    if (boss) ctx.drawImage(boss, W - 90, gy - 86, 88, 88);
+    const vfx = sprites.vfxFrames[2];
+    if (vfx) ctx.drawImage(vfx, 100, gy - 60, 48, 48);
+  }, [sprites, artStyle]);
+
+  const downloadPack = async () => {
+    const toBytes = (cv: HTMLCanvasElement) => new Promise<Uint8Array>((res, rej) => cv.toBlob(async b => b ? res(new Uint8Array(await b.arrayBuffer())) : rej(new Error('png')), 'image/png'));
+    const entries: [string, HTMLCanvasElement | null][] = [
+      ['hero_idle.png', sprites.heroIdle.length ? sheetFromFrames(sprites.heroIdle) : null],
+      ['hero_run.png', sprites.heroRun.length ? sheetFromFrames(sprites.heroRun) : null],
+      ['hero_jump.png', sprites.heroJump.length ? sheetFromFrames(sprites.heroJump) : null],
+      ['hero_attack.png', sprites.heroAttack.length ? sheetFromFrames(sprites.heroAttack) : null],
+      ['vfx.png', sprites.vfxFrames.length ? sheetFromFrames(sprites.vfxFrames) : null],
+      ['enemy.png', sprites.enemyFrames.length ? sheetFromFrames(sprites.enemyFrames) : null],
+      ['item.png', sprites.itemCanvas],
+      ['boss.png', sprites.bossCanvas ?? null],
+      ['background.png', sprites.bgCanvas ?? null],
+      ['parallax_mid.png', sprites.midBgCanvas ?? null],
+      ['platform.png', sprites.platCanvas ?? null]
+    ];
+    try {
+      const files: { name: string; data: Uint8Array }[] = [];
+      for (const [name, cv] of entries) if (cv) files.push({ name, data: await toBytes(cv) });
+      const blob = buildZip(files);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'nanoarcade_asset_pack.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      onStatus(`✓ Pack descargado (${files.length} PNG en un ZIP).`);
+    } catch {
+      onStatus('⚠ No se pudo crear el ZIP.');
+    }
+  };
 
   const copyPrompt = async () => {
     const text = buildNanoBananaPromptForSlot(slot, subject, artStyle);
@@ -199,6 +259,10 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
         ))}
       </div>
 
+      <div className="bg-forge-900 border border-sky-500/30 rounded-lg p-1.5 space-y-1">
+        <div className="flex justify-between text-[10px] font-mono"><span className="text-sky-300 font-bold">🎬 Montaje en vivo (coherencia visual)</span><span className="text-zinc-500">fondo + parallax + suelo + actores</span></div>
+        <canvas ref={montageRef} width={420} height={108} className="w-full h-24 rounded border border-forge-700 block" />
+      </div>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold text-zinc-200">{meta.title}</span>
         <span className="text-[9px] font-mono text-zinc-500 shrink-0">{meta.sizeBadge}</span>
@@ -233,6 +297,10 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
           🍌 Generar todo el arte (11)
         </button>
       </div>
+      <button type="button" onClick={() => void downloadPack()}
+        className="w-full py-1.5 px-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/35 text-[10px] font-bold cursor-pointer">
+        📦 Descargar pack completo (ZIP de PNG)
+      </button>
       <button type="button" onClick={() => void generateEnv()} disabled={busy}
         className="w-full py-1.5 px-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 disabled:opacity-50 text-indigo-200 border border-indigo-500/40 text-[10px] font-bold cursor-pointer">
         🌍 Generar pack de entorno (fondo + parallax + plataforma + VFX)

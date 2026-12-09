@@ -4,8 +4,17 @@ import type { GameSpec, SpriteSet } from './types';
 export function buildStandalonePlayableHtml(spec: GameSpec, sprites: SpriteSet): string {
   const { sheetDataUrl: _omit, ...lightSpec } = spec;
   void _omit;
-  const heroFramesJson = JSON.stringify(sprites.heroRun.map(c => c.toDataURL('image/png')));
-  const enemyFrameJson = JSON.stringify(sprites.enemyFrames[0].toDataURL('image/png'));
+  const urls = (cs: HTMLCanvasElement[]) => cs.map(c => c.toDataURL('image/png'));
+  const heroSetsJson = JSON.stringify({
+    idle: urls(sprites.heroIdle), run: urls(sprites.heroRun), jump: urls(sprites.heroJump), attack: urls(sprites.heroAttack)
+  });
+  const vfxJson = JSON.stringify(urls(sprites.vfxFrames));
+  const enemyFrameJson = JSON.stringify(urls(sprites.enemyFrames));
+  const envJson = JSON.stringify({
+    bg: sprites.bgCanvas ? sprites.bgCanvas.toDataURL('image/jpeg', 0.82) : null,
+    mid: sprites.midBgCanvas ? sprites.midBgCanvas.toDataURL('image/png') : null,
+    plat: sprites.platCanvas ? sprites.platCanvas.toDataURL('image/png') : null
+  });
   const itemFrameJson = JSON.stringify(sprites.itemCanvas!.toDataURL('image/png'));
   const specJson = JSON.stringify(lightSpec).replace(/</g, '\\u003c');
   const safeTitle = spec.title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -31,12 +40,16 @@ export function buildStandalonePlayableHtml(spec: GameSpec, sprites: SpriteSet):
     '  <p class="hint">[A/D o Flechas] Mover · [W / Espacio] Saltar · [J / Clic] Atacar</p>',
     '  <script>',
     `    const SPEC = ${specJson};`,
-    `    const HERO_SRCS = ${heroFramesJson};`,
-    `    const ENEMY_SRC = ${enemyFrameJson};`,
+    `    const HERO_SETS = ${heroSetsJson};`,
+    `    const VFX_SRCS = ${vfxJson};`,
+    `    const ENV = ${envJson};`,
+    `    const ENEMY_SRCS = ${enemyFrameJson};`,
     `    const ITEM_SRC = ${itemFrameJson};`,
     '    const loadImg = (s) => { const i = new Image(); i.src = s; return i; };',
-    '    const heroImgs = HERO_SRCS.map(loadImg);',
-    '    const enemyImg = loadImg(ENEMY_SRC);',
+    '    const heroSets = {}; Object.keys(HERO_SETS).forEach(k => { heroSets[k] = HERO_SETS[k].map(loadImg); });',
+    '    const vfxImgs = VFX_SRCS.map(loadImg);',
+    '    const enemyImgs = ENEMY_SRCS.map(loadImg);',
+    '    const bgImg = ENV.bg ? loadImg(ENV.bg) : null, midImg = ENV.mid ? loadImg(ENV.mid) : null, platImg = ENV.plat ? loadImg(ENV.plat) : null;',
     '    const itemImg = loadImg(ITEM_SRC);',
     '    const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");',
     '    const keys = {};',
@@ -84,11 +97,19 @@ export function buildStandalonePlayableHtml(spec: GameSpec, sprites: SpriteSet):
     '      }',
     '      document.getElementById("hud").textContent = hp>0 ? `HP: ${hp} · SCORE: ${score}` : `GAME OVER · SCORE: ${score} (F5)`;',
     '      ctx.fillStyle = SPEC.theme.skyTop; ctx.fillRect(0,0,860,400);',
-    '      if(SPEC.template!=="survivor"){ ctx.fillStyle = SPEC.theme.ground; ctx.fillRect(0,330,860,70); }',
+    '      const layer = (img, k) => { if(!img || !img.complete) return; const off = -((p.x-430)*k); [off-860, off, off+860].forEach(x => ctx.drawImage(img, x, 0, 860, 400)); };',
+    '      layer(bgImg, 0.04); layer(midImg, 0.12);',
+    '      if(SPEC.template!=="survivor"){',
+    '        if(platImg && platImg.complete){ for(let x=0;x<860;x+=140) ctx.drawImage(platImg, x, 330, 140, 70); }',
+    '        else { ctx.fillStyle = SPEC.theme.ground; ctx.fillRect(0,330,860,70); }',
+    '      }',
     '      items.forEach(it => ctx.drawImage(itemImg, it.x-6, it.y-6, 38, 38));',
-    '      enemies.forEach(e => ctx.drawImage(enemyImg, e.x-8, e.y-8, 52, 52));',
-    '      const hf = heroImgs[p.atk>0?3:(!p.grounded?2:Math.floor(animT*10)%2)];',
-    '      ctx.save(); ctx.translate(p.x+21, p.y+23); ctx.scale(p.facing, 1); ctx.drawImage(hf, -32, -34, 64, 64); ctx.restore();',
+    '      const ef = enemyImgs[Math.floor(animT*6) % Math.max(1, enemyImgs.length)];',
+    '      if(ef) enemies.forEach(e => ctx.drawImage(ef, e.x-8, e.y-8, 52, 52));',
+    '      const set = heroSets[p.atk>0 ? "attack" : !p.grounded ? "jump" : (Math.abs(p.vx)>10 || SPEC.template==="runner") ? "run" : "idle"] || heroSets.run;',
+    '      const hf = set[Math.floor(animT*10) % Math.max(1, set.length)];',
+    '      if(hf) { ctx.save(); ctx.translate(p.x+21, p.y+23); ctx.scale(p.facing, 1); ctx.drawImage(hf, -32, -34, 64, 64); ctx.restore(); }',
+    '      if(p.atk>0 && vfxImgs.length){ const v = vfxImgs[Math.floor(animT*16)%vfxImgs.length]; ctx.drawImage(v, p.facing>0?p.x+20:p.x-50, p.y-10, 56, 56); }',
     '      requestAnimationFrame(loop);',
     '    }',
     '    requestAnimationFrame(loop);',
