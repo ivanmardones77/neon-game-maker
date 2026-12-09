@@ -720,7 +720,13 @@ export class GameEngine {
     grad.addColorStop(1, this.phase === 3 ? '#4c0519' : th.skyBot);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const hasBg = !!spr.bgCanvas;
+    if (spr.bgCanvas) {
+      ctx.drawImage(spr.bgCanvas, 0, 0, canvas.width, canvas.height);
+      if (this.phase >= 2) { ctx.fillStyle = this.phase === 3 ? 'rgba(76,5,25,0.35)' : 'rgba(22,13,46,0.3)'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    }
 
+    if (!hasBg) {
     // Parallax 2.5D
     ctx.fillStyle = this.phase === 2 ? 'rgba(251, 191, 36, 0.22)' : 'rgba(255, 255, 255, 0.14)';
     ctx.beginPath();
@@ -744,10 +750,20 @@ export class GameEngine {
       const sy = (i * 41) % (canvas.height - 90);
       ctx.fillRect(sx, sy, 2, 2);
     }
+    }
 
     // Plataformas y trampolines
     this.platforms.forEach((plat, idx) => {
       const isTramp = plat.kind === 'trampoline';
+      if (spr.platCanvas && !isTramp) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(plat.x, plat.y, plat.w, plat.h); ctx.clip();
+        const tw = Math.max(48, Math.min(plat.h, 32) * 4);
+        const th2 = plat.h < 32 ? 32 : plat.h;
+        for (let tx = plat.x; tx < plat.x + plat.w; tx += tw) ctx.drawImage(spr.platCanvas, tx, plat.y, tw, th2);
+        ctx.restore();
+        return;
+      }
       ctx.fillStyle = isTramp ? '#065f46' : th.ground;
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
       ctx.fillStyle = isTramp ? '#34d399' : th.accent;

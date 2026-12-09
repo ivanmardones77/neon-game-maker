@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ArtStyle, SheetSlot, SlotSheets, SpriteSet } from '@/lib/game/types';
 import {
   SHEET_SLOT_META, SHEET_SLOT_ORDER, buildNanoBananaPromptForSlot, canvasFromFile,
-  loadImage, processSlotImage, removeSolidBgFromCanvas, stripDataUrl
+  loadImage, processEnvImage, processSlotImage, removeSolidBgFromCanvas, stripDataUrl
 } from '@/lib/game/sprites';
 
 interface Props {
@@ -27,6 +27,8 @@ function framesOf(sprites: SpriteSet, slot: SheetSlot): HTMLCanvasElement[] {
     case 'vfx': return sprites.vfxFrames;
     case 'enemy': return sprites.enemyFrames.slice(0, 1);
     case 'item': return sprites.itemCanvas ? [sprites.itemCanvas] : [];
+    case 'bg': return sprites.bgCanvas ? [sprites.bgCanvas] : [];
+    case 'platform': return sprites.platCanvas ? [sprites.platCanvas] : [];
   }
 }
 
@@ -46,18 +48,20 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
   useEffect(() => {
     const c = stripRef.current;
     if (!c) return;
-    const count = Math.max(1, frames.length);
+    const isEnvSlot = slot === 'bg' || slot === 'platform';
+    const count = isEnvSlot ? 4 : Math.max(1, frames.length);
     c.width = count * 64;
     c.height = 64;
     const ctx = c.getContext('2d')!;
     ctx.imageSmoothingEnabled = artStyle !== 'pixel16';
     ctx.clearRect(0, 0, c.width, c.height);
-    frames.forEach((f, i) => {
+    if (isEnvSlot && frames[0]) ctx.drawImage(frames[0], 0, 0, c.width, 64);
+    else frames.forEach((f, i) => {
       ctx.drawImage(f, i * 64, 0, 64, 64);
       ctx.strokeStyle = 'rgba(255,255,255,0.16)';
       ctx.strokeRect(i * 64 + 0.5, 0.5, 63, 63);
     });
-  }, [frames, artStyle]);
+  }, [frames, artStyle, slot]);
 
   const copyPrompt = async () => {
     const text = buildNanoBananaPromptForSlot(slot, subject, artStyle);
@@ -70,6 +74,13 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
   };
 
   const putSlot = (target: SheetSlot, src: HTMLCanvasElement) => {
+    if (target === 'bg' || target === 'platform') {
+      const env = processEnvImage(src, target);
+      const url = target === 'bg' ? env.toDataURL('image/jpeg', 0.82) : env.toDataURL('image/png');
+      sheetsRef.current = { ...sheetsRef.current, [target]: url };
+      onSheetsChange(sheetsRef.current);
+      return url;
+    }
     const { frames, heroScale } = processSlotImage(src, target, { heroScale: heroScaleRef.current });
     if (heroScale && !heroScaleRef.current) heroScaleRef.current = heroScale;
     const url = stripDataUrl(frames);
@@ -81,7 +92,7 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
   const onUpload = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const src = await canvasFromFile(file, autoBg);
+      const src = await canvasFromFile(file, autoBg && slot !== 'bg' && slot !== 'platform');
       putSlot(slot, src);
       onStatus(`✓ Hoja «${meta.short}» cargada${autoBg ? ' (fondo liso eliminado)' : ''}.`);
     } catch {
@@ -90,13 +101,14 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
   };
 
   const generateOne = async (target: SheetSlot, referenceDataUrl?: string): Promise<boolean> => {
+    const isEnv = target === 'bg' || target === 'platform';
     const isSingle = target === 'item';
     const who = target === 'enemy' ? (enemySubject.trim() || `enemy monster of: ${subject}`) : subject;
     const prompt = buildNanoBananaPromptForSlot(target, who, artStyle);
     const res = await fetch('/api/sprites/slot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-gemini-key': apiKey },
-      body: JSON.stringify({ prompt, aspectRatio: isSingle || target === 'enemy' ? '1:1' : '4:1', referenceDataUrl })
+      body: JSON.stringify({ prompt, aspectRatio: target === 'bg' ? '16:9' : isSingle || target === 'enemy' ? '1:1' : '4:1', referenceDataUrl })
     });
     const data = await res.json();
     if (!res.ok || !data.imageDataUrl) throw new Error(data.error || `HTTP ${res.status}`);
@@ -104,7 +116,7 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
     const c = document.createElement('canvas');
     c.width = img.width; c.height = img.height;
     c.getContext('2d')!.drawImage(img, 0, 0);
-    putSlot(target, removeSolidBgFromCanvas(c, 70));
+    putSlot(target, isEnv ? c : removeSolidBgFromCanvas(c, 70));
     return true;
   };
 
@@ -122,17 +134,32 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
     } finally { setBusy(false); }
   };
 
+  const generateEnv = async () => {
+    if (!apiKey) { onStatus('🔑 Pega tu clave de Gemini en «Usar API Key Nano Banana» para generar con IA.'); return; }
+    setBusy(true);
+    try {
+      const list: SheetSlot[] = ['bg', 'platform', 'vfx'];
+      for (let i = 0; i < list.length; i++) {
+        onStatus(`🌍 ${i + 1}/3 · ${SHEET_SLOT_META[list[i]].short}…`);
+        await generateOne(list[i]);
+      }
+      onStatus('✓ Pack de entorno generado (fondo, plataforma y VFX). Pulsa «Reiniciar» para verlo.');
+    } catch (e) {
+      onStatus(`⚠ ${e instanceof Error ? e.message : 'No se pudo generar'}`);
+    } finally { setBusy(false); }
+  };
+
   const generateAll = async () => {
     if (!apiKey) { onStatus('🔑 Pega tu clave de Gemini en «Usar API Key Nano Banana» para generar con IA.'); return; }
     setBusy(true);
     heroScaleRef.current = undefined;
     try {
-      onStatus('🍌 1/7 · Héroe quieto (define al personaje)…');
+      onStatus('🍌 1/9 · Héroe quieto (define al personaje)…');
       await generateOne('heroIdle');
       const ref = sheetsRef.current.heroIdle;
-      const rest: SheetSlot[] = ['heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item'];
+      const rest: SheetSlot[] = ['heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item', 'bg', 'platform'];
       for (let i = 0; i < rest.length; i++) {
-        onStatus(`🍌 ${i + 2}/7 · ${SHEET_SLOT_META[rest[i]].short}…`);
+        onStatus(`🍌 ${i + 2}/9 · ${SHEET_SLOT_META[rest[i]].short}…`);
         await generateOne(rest[i], i < 3 ? ref : undefined);
       }
       onStatus('✓ Arte completo generado con Nano Banana. Pulsa «Reiniciar» para probarlo.');
@@ -189,9 +216,13 @@ export default function SlotSheetManager({ sprites, sheets, onSheetsChange, subj
         </button>
         <button type="button" onClick={() => void generateAll()} disabled={busy}
           className="py-1.5 px-1 rounded-lg bg-gradient-to-r from-emerald-400 to-cyan-400 disabled:opacity-50 text-zinc-950 border border-emerald-300 text-[10px] font-extrabold cursor-pointer">
-          🍌 Generar todo el arte (7)
+          🍌 Generar todo el arte (9)
         </button>
       </div>
+      <button type="button" onClick={() => void generateEnv()} disabled={busy}
+        className="w-full py-1.5 px-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 disabled:opacity-50 text-indigo-200 border border-indigo-500/40 text-[10px] font-bold cursor-pointer">
+        🌍 Generar pack de entorno (fondo + plataforma + VFX)
+      </button>
       {!apiKey && <p className="text-[10px] text-amber-300/80">Sin clave: usa «Copiar prompt» + «Subir PNG» (Gemini web) o pega tu clave abajo.</p>}
 
       <div className="grid grid-cols-3 gap-1.5">

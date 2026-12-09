@@ -404,7 +404,7 @@ export function removeSolidBgFromCanvas(src: HTMLCanvasElement, tolerance = 42):
 
 export interface SlotMeta { title: string; short: string; sizeBadge: string; guide: string; promptAction: string }
 
-export const SHEET_SLOT_ORDER: SheetSlot[] = ['heroIdle', 'heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item'];
+export const SHEET_SLOT_ORDER: SheetSlot[] = ['heroIdle', 'heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item', 'bg', 'platform'];
 
 export const SHEET_SLOT_META: Record<SheetSlot, SlotMeta> = {
   heroIdle: { title: '🧍 Héroe · Quieto / Respirando (Idle)', short: '🧍 Quieto', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Pose Base] → [F2: Inhala] → [F3: Ápice] → [F4: Exhala]', promptAction: 'idle breathing combat stance animation cycle, subtle bounce' },
@@ -413,7 +413,9 @@ export const SHEET_SLOT_META: Record<SheetSlot, SlotMeta> = {
   heroAttack: { title: '⚔️ Héroe · Ataque / Golpe (Attack)', short: '⚔️ Ataque', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Guardia] → [F2: Carga] → [F3: Corte Smear] → [F4: Recupera]', promptAction: 'dynamic weapon slash attack sequence with anticipation and follow-through' },
   vfx: { title: '💥 VFX · Proyectil / Impacto / Energía', short: '💥 VFX', sizeBadge: '256×64 px (4 cuadros)', guide: '[F1: Chispa] → [F2: Expansión] → [F3: Impacto Max] → [F4: Disipa]', promptAction: 'energy slash projectile and impact burst VFX animation frames' },
   enemy: { title: '👾 Enemigo Principal', short: '👾 Enemigo', sizeBadge: '1 cuadro o tira de 2-8', guide: 'Mirando hacia la izquierda (hacia el jugador) · Fondo transparente', promptAction: 'enemy monster character sprite facing left, menacing silhouette' },
-  item: { title: '💎 Orbe / Moneda / Coleccionable', short: '💎 Orbe', sizeBadge: '64×64 px (1 cuadro)', guide: 'Gema, moneda o estrella brillante centrada · Fondo transparente', promptAction: 'glowing collectible energy gem / coin icon sprite' }
+  item: { title: '💎 Orbe / Moneda / Coleccionable', short: '💎 Orbe', sizeBadge: '64×64 px (1 cuadro)', guide: 'Gema, moneda o estrella brillante centrada · Fondo transparente', promptAction: 'glowing collectible energy gem / coin icon sprite' },
+  bg: { title: '🌄 Fondo del escenario', short: '🌄 Fondo', sizeBadge: '960×440 px · 16:9', guide: 'Paisaje completo sin personajes · se muestra a pantalla completa', promptAction: 'full 2D side-scrolling game background scenery' },
+  platform: { title: '🧱 Textura de plataforma / suelo', short: '🧱 Plataforma', sizeBadge: '256×64 px · se repite en mosaico', guide: 'Bloque horizontal con borde superior luminoso', promptAction: 'seamless horizontal stone/metal platform ledge texture with glowing top trim' }
 };
 
 const STYLE_DESC: Record<ArtStyle, string> = {
@@ -426,6 +428,8 @@ const STYLE_DESC: Record<ArtStyle, string> = {
 /** Prompt listo para pegar en Gemini / AI Studio (fondo blanco liso para quitarlo después). */
 export function buildNanoBananaPromptForSlot(slot: SheetSlot, subject: string, artStyle: ArtStyle): string {
   const meta = SHEET_SLOT_META[slot];
+  if (slot === 'bg') return `2D side-scrolling game background scenery (${subject || 'dark fantasy world'}), atmospheric depth, ${STYLE_DESC[artStyle]}, wide landscape, no characters, no UI, no text, no watermark.`;
+  if (slot === 'platform') return `2D game platform ground tile texture (${subject || 'stone ledge'}), ${meta.promptAction}, ${STYLE_DESC[artStyle]}, full-frame horizontal strip filling the whole image edge to edge, no characters, no text, no watermark.`;
   const layout = slot === 'enemy' || slot === 'item'
     ? 'Single centered character/item sprite'
     : '4 animation frames arranged in a single horizontal row (left to right), equal cell spacing';
@@ -433,6 +437,16 @@ export function buildNanoBananaPromptForSlot(slot: SheetSlot, subject: string, a
 }
 
 export const SLOT_CELL = 128;
+
+/** Fondo / plataforma: recorte «cover» al tamaño final (sin quitar fondo). */
+export function processEnvImage(src: HTMLCanvasElement, slot: 'bg' | 'platform'): HTMLCanvasElement {
+  const [W, H] = slot === 'bg' ? [960, 440] : [256, 64];
+  const out = createCanvas(W, H);
+  const k = Math.max(W / src.width, H / src.height);
+  const sw = W / k, sh = H / k;
+  out.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
+  return out;
+}
 
 export interface SlotProcessOptions {
   /** Escala compartida entre las hojas del héroe (para que no cambie de tamaño entre acciones) */
@@ -659,6 +673,13 @@ export async function loadSprites(theme: GameTheme, artStyle: ArtStyle, opts: Lo
     const url = sheets[slot];
     if (!url) return;
     try {
+      if (slot === 'bg' || slot === 'platform') {
+        const img = await loadImage(url);
+        const c = createCanvas(img.width, img.height);
+        c.getContext('2d')!.drawImage(img, 0, 0);
+        if (slot === 'bg') set.bgCanvas = c; else set.platCanvas = c;
+        return;
+      }
       const frames = framesFromSheet(await loadImage(url));
       if (slot === 'heroIdle') set.heroIdle = frames;
       else if (slot === 'heroRun') set.heroRun = frames;
