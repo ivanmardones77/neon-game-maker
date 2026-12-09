@@ -21,11 +21,18 @@ export interface GameSpec {
   customPlatforms: Platform[];
   /** Hoja horizontal de 4 poses (RGBA PNG data URL) opcional: pintor 16×16, subida o Nano Banana 3 */
   sheetDataUrl?: string | null;
+  /** Nombre del creador mostrado en la galería */
+  creator?: string;
+  /** Hojas por acción (PNG data URL, tira horizontal de celdas 64×64): sustituyen a los sprites procedurales */
+  sheets?: SlotSheets;
   /** Silueta del héroe procedural */
   heroArchetype?: HeroArchetype;
   /** Semilla de variación de sprites (enemigo, regeneración aleatoria) */
   spriteSeed?: number;
 }
+
+export type SheetSlot = 'heroIdle' | 'heroRun' | 'heroJump' | 'heroAttack' | 'vfx' | 'enemy' | 'item';
+export type SlotSheets = Partial<Record<SheetSlot, string>>;
 
 export type HeroArchetype = 'samurai' | 'mecha' | 'witch' | 'frog' | 'ghost' | 'pirate';
 
@@ -58,7 +65,11 @@ export interface Upgrades {
 }
 
 export interface SpriteSet {
-  heroFrames: HTMLCanvasElement[];
+  heroIdle: HTMLCanvasElement[];
+  heroRun: HTMLCanvasElement[];
+  heroJump: HTMLCanvasElement[];
+  heroAttack: HTMLCanvasElement[];
+  vfxFrames: HTMLCanvasElement[];
   enemyFrames: HTMLCanvasElement[];
   itemCanvas: HTMLCanvasElement | null;
 }

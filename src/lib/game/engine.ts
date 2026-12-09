@@ -38,7 +38,7 @@ function newPlayer(x: number, y: number, grounded: boolean): Player {
  */
 export class GameEngine {
   spec: GameSpec;
-  sprites: SpriteSet = { heroFrames: [], enemyFrames: [], itemCanvas: null };
+  sprites: SpriteSet = { heroIdle: [], heroRun: [], heroJump: [], heroAttack: [], vfxFrames: [], enemyFrames: [], itemCanvas: null };
   cb: EngineCallbacks;
 
   keys: Record<string, boolean> = {};
@@ -789,20 +789,28 @@ export class GameEngine {
 
     // Proyectiles
     ctx.fillStyle = th.accent;
+    const vfxSet = spr.vfxFrames;
+    const vfxFrame = vfxSet.length ? vfxSet[Math.floor(this.animTime * 9) % vfxSet.length] : null;
     this.projectiles.forEach(pr => {
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2);
-      ctx.fill();
+      if (vfxFrame) {
+        const sz = 26;
+        ctx.drawImage(vfxFrame, pr.x - sz * 0.5, pr.y - sz * 0.5, sz, sz);
+      } else {
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     });
 
-    // Héroe por estado
-    let heroFrameIdx = 0;
-    if (p.attackTimer > 0) heroFrameIdx = 3;
-    else if (!p.grounded && this.spec.template !== 'survivor') heroFrameIdx = 2;
-    else if (Math.abs(p.vx) > 10 || Math.abs(p.vy) > 10 || this.spec.template === 'runner') {
-      heroFrameIdx = Math.floor(this.animTime * 10) % 2;
-    }
-    const heroSprite = spr.heroFrames[heroFrameIdx];
+    // Héroe: la hoja se elige por estado (Ataque > Salto > Correr > Quieto)
+    const moving = Math.abs(p.vx) > 10 || Math.abs(p.vy) > 10 || this.spec.template === 'runner';
+    let heroSet = spr.heroIdle;
+    if (p.attackTimer > 0 && spr.heroAttack.length) heroSet = spr.heroAttack;
+    else if (!p.grounded && this.spec.template !== 'survivor' && spr.heroJump.length) heroSet = spr.heroJump;
+    else if (moving && spr.heroRun.length) heroSet = spr.heroRun;
+    if (!heroSet.length) heroSet = spr.heroRun.length ? spr.heroRun : spr.heroIdle;
+    const frameRate = heroSet === spr.heroIdle ? 5 : 10;
+    const heroSprite = heroSet.length ? heroSet[Math.floor(this.animTime * frameRate) % heroSet.length] : undefined;
 
     // Ghost replay de la mejor partida
     if (heroSprite && this.bestGhostFrames.length > 0 && !this.over) {
@@ -836,6 +844,17 @@ export class GameEngine {
       ctx.translate(p.x + p.w * 0.5, p.y + p.h * 0.5);
       ctx.scale(p.facing * (big ? 1.35 : 1), big ? 1.25 : 1);
       ctx.drawImage(heroSprite, -32, -34, 64, 64);
+      ctx.restore();
+    }
+
+    // Barrido VFX del ataque
+    if (p.attackTimer > 0 && spr.vfxFrames.length) {
+      const reach = this.upgrades.giantSlash ? 68 : 42;
+      const vf = spr.vfxFrames[Math.floor(this.animTime * 14) % spr.vfxFrames.length];
+      const vx = p.facing > 0 ? p.x + p.w - 4 : p.x - reach + 4;
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(vf, vx, p.y - 4, reach + 8, p.h + 8);
       ctx.restore();
     }
 

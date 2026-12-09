@@ -12,13 +12,14 @@ import {
   downloadCanvasPng, framesFromUpload, loadImage, loadSprites, sheetFromFrames
 } from '@/lib/game/sprites';
 import { buildStandalonePlayableHtml } from '@/lib/game/standalone';
-import type { GameSpec, GhostFrame, Platform, SpriteSet } from '@/lib/game/types';
+import type { GameSpec, GhostFrame, Platform, SlotSheets, SpriteSet } from '@/lib/game/types';
 import GameStage, { type StageHandle } from './GameStage';
 import PixelPainter from './PixelPainter';
 import PresetGallery from './PresetGallery';
 import PublishedGames from './PublishedGames';
+import SlotSheetManager from './SlotSheetManager';
 
-const EMPTY_SPRITES: SpriteSet = { heroFrames: [], enemyFrames: [], itemCanvas: null };
+const EMPTY_SPRITES: SpriteSet = { heroIdle: [], heroRun: [], heroJump: [], heroAttack: [], vfxFrames: [], enemyFrames: [], itemCanvas: null };
 const SAMPLE_BOARD = [
   { player_name: 'KitsuneDev', score: 1450 },
   { player_name: 'NeonRunner', score: 980 },
@@ -68,6 +69,8 @@ export default function Studio() {
   const [sprites, setSprites] = useState<SpriteSet>(EMPTY_SPRITES);
   const [customSheet, setCustomSheet] = useState<string | null>(null);
   const [pixelSheet, setPixelSheet] = useState<string | null>(null);
+  const [slotSheets, setSlotSheets] = useState<SlotSheets>({});
+  const [creator, setCreator] = useState('Creador Indie');
   const [painterEnabled, setPainterEnabled] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [status, setStatus] = useState<string | null>(null);
@@ -86,7 +89,10 @@ export default function Studio() {
   const [spritePrompt, setSpritePrompt] = useState('');
 
   const effectiveSheet = painterEnabled ? pixelSheet : customSheet;
-  const fullSpec = useMemo<GameSpec>(() => ({ ...spec, sheetDataUrl: effectiveSheet }), [spec, effectiveSheet]);
+  const fullSpec = useMemo<GameSpec>(
+    () => ({ ...spec, sheetDataUrl: effectiveSheet, creator: creator.trim() || 'Creador Indie', sheets: Object.keys(slotSheets).length ? slotSheets : undefined }),
+    [spec, effectiveSheet, creator, slotSheets]
+  );
   const bestScore = Math.max(1450, ...board.map(r => r.score));
 
   // Carga inicial: BYOK, hash compartido, estado de Neon
@@ -113,10 +119,10 @@ export default function Studio() {
   // Sprites RGBA: procedurales por tema/estilo, con hoja personalizada opcional
   useEffect(() => {
     let cancelled = false;
-    loadSprites(spec.theme, spec.artStyle, effectiveSheet, spec.heroArchetype, spec.spriteSeed ?? 0)
+    loadSprites(spec.theme, spec.artStyle, { sheetDataUrl: effectiveSheet, sheets: slotSheets, arch: spec.heroArchetype, seed: spec.spriteSeed ?? 0 })
       .then(s => { if (!cancelled) setSprites(s); });
     return () => { cancelled = true; };
-  }, [spec.theme, spec.artStyle, effectiveSheet, spec.heroArchetype, spec.spriteSeed]);
+  }, [spec.theme, spec.artStyle, effectiveSheet, slotSheets, spec.heroArchetype, spec.spriteSeed]);
 
   // Reinicio de partida tras cambiar spec (los efectos de GameStage ya han aplicado el spec)
   useEffect(() => {
@@ -147,6 +153,7 @@ export default function Studio() {
     setPromptText(p.prompt);
     setSpec(deriveSpecFromPrompt(specFromPreset(p), p.prompt));
     if (!painterEnabled) setCustomSheet(null);
+    setSlotSheets({});
     setStatus(`✓ Preset «${p.shortTitle}» cargado.`);
     setResetTick(t => t + 1);
   };
@@ -161,6 +168,7 @@ export default function Studio() {
   const regenSprites = () => {
     setSpec(s => regenerateSprites(s));
     setCustomSheet(null);
+    setSlotSheets({});
     setPainterEnabled(false);
   };
 
@@ -301,8 +309,9 @@ export default function Studio() {
   };
 
   const codeText = useMemo(() => {
-    const { sheetDataUrl, ...light } = fullSpec;
+    const { sheetDataUrl, sheets, ...light } = fullSpec;
     void sheetDataUrl;
+    void sheets;
     return codeView === 'sql'
       ? buildNeonSqlInsert(fullSpec, lastNick, lastScore)
       : JSON.stringify(light, null, 2);
@@ -335,7 +344,7 @@ export default function Studio() {
                 </span>
               </div>
               <p className="text-[11px] text-zinc-400 hidden sm:block">
-                12 presets · Pintor Pixel 16×16 · Roguelite Draft · Editor Visual · Persistencia Neon Postgres
+                24 presets · Pintor Pixel 16×16 · Roguelite Draft · Editor Visual · Persistencia Neon Postgres
               </p>
             </div>
           </div>
@@ -490,7 +499,7 @@ export default function Studio() {
               </div>
 
               <div className="grid grid-cols-3 gap-2">
-                <Thumb source={sprites.heroFrames[0]} label="Héroe (4f)" pixelated={spec.artStyle === 'pixel16'} />
+                <Thumb source={sprites.heroIdle[0]} label="Héroe (4f)" pixelated={spec.artStyle === 'pixel16'} />
                 <Thumb source={sprites.enemyFrames[0]} label="Enemigo" pixelated={spec.artStyle === 'pixel16'} />
                 <Thumb source={sprites.itemCanvas} label="Orbe" pixelated={spec.artStyle === 'pixel16'} />
               </div>
@@ -500,6 +509,9 @@ export default function Studio() {
                 🎲 Generar Sprites Nuevos Aleatorios (0 € Local)
               </button>
 
+              <SlotSheetManager sprites={sprites} sheets={slotSheets} onSheetsChange={setSlotSheets}
+                subject={spritePrompt.trim() || spec.prompt} artStyle={spec.artStyle} onStatus={setStatus} />
+
               <PixelPainter enabled={painterEnabled} onEnabledChange={setPainterEnabled} onSheetChange={setPixelSheet} />
 
               <div className="grid grid-cols-2 gap-2">
@@ -508,7 +520,7 @@ export default function Studio() {
                   <input type="file" accept="image/*" className="hidden" onChange={e => void onUploadHero(e.target.files?.[0])} />
                 </label>
                 <button type="button"
-                  onClick={() => sprites.heroFrames.length && downloadCanvasPng(sheetFromFrames(sprites.heroFrames), `${spec.slug}_hero_rgba.png`)}
+                  onClick={() => sprites.heroRun.length && downloadCanvasPng(sheetFromFrames(sprites.heroRun), `${spec.slug}_hero_rgba.png`)}
                   className="py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-bold transition cursor-pointer">
                   ↓ Descargar Sheet PNG
                 </button>
@@ -589,6 +601,13 @@ export default function Studio() {
                 <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Paso 4 de 4</span>
                 <h2 className="text-base font-extrabold text-white">Publicar y Compartir tu Juego</h2>
                 <p className="text-xs text-zinc-400 mt-0.5">Comparte tu nivel al instante o descárgalo listo para subir a itch.io.</p>
+              </div>
+
+              <div>
+                <label htmlFor="creatorNameInput" className="block text-[11px] font-semibold text-zinc-300 mb-1">👤 Nombre del creador (aparece en la galería)</label>
+                <input id="creatorNameInput" type="text" value={creator} maxLength={40} onChange={e => setCreator(e.target.value)}
+                  placeholder="Tu nombre de creador"
+                  className="w-full bg-forge-950 border border-forge-700 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-emerald-400" />
               </div>
 
               <div className="grid grid-cols-1 gap-2">

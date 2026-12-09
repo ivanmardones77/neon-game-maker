@@ -13,7 +13,8 @@ export function specFromPreset(p: GamePreset): GameSpec {
     customPlatforms: [],
     sheetDataUrl: null
   };
-  return parseCharacterAndStylePrompt(base, p.prompt, { archetypeOnly: true });
+  const parsed = parseCharacterAndStylePrompt(base, p.prompt, { archetypeOnly: true });
+  return p.archetype ? { ...parsed, heroArchetype: p.archetype } : parsed;
 }
 
 export function findPresetByPrompt(prompt: string): GamePreset | undefined {
@@ -135,7 +136,8 @@ export function regenerateSprites(spec: GameSpec): GameSpec {
 
 export function encodeSpecForHash(spec: GameSpec): string {
   // La hoja de sprites puede pesar cientos de KB: no viaja en la URL.
-  const { sheetDataUrl: _omit, ...light } = spec;
+  const { sheetDataUrl: _omit, sheets: _sh, ...light } = spec;
+  void _sh;
   void _omit;
   return btoa(encodeURIComponent(JSON.stringify(light)));
 }
@@ -161,7 +163,8 @@ export function normalizePlatforms(list: unknown): Platform[] {
 // ---------------------------------------------------------------- SQL (inspector)
 
 export function buildNeonSqlInsert(spec: GameSpec, playerName: string, score: number): string {
-  const { sheetDataUrl, ...light } = spec;
+  const { sheetDataUrl, sheets: _sheets, ...light } = spec;
+  void _sheets;
   const json = JSON.stringify(light).replace(/'/g, "''");
   const title = spec.title.replace(/'/g, "''");
   const nick = playerName.replace(/'/g, "''");

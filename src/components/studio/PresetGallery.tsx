@@ -10,7 +10,7 @@ interface Props {
   onSelect: (preset: GamePreset) => void;
 }
 
-/** Galería de los 12 juegos listos con filtro por plantilla. */
+/** Galería de juegos listos con filtro por plantilla. */
 export default function PresetGallery({ selectedId, onSelect }: Props) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const list = GAME_PRESETS.filter(p => filter === 'all' || p.template === filter);

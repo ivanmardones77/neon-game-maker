@@ -20,7 +20,8 @@ export async function GET(req: NextRequest) {
     // Listado ligero: sin hoja de sprites (puede pesar cientos de KB)
     const recent = await sql`
       SELECT slug, title, template, plays_count, created_at,
-             game_spec->'theme'->>'accent' AS accent
+             game_spec->'theme'->>'accent' AS accent,
+             game_spec->>'creator' AS creator
       FROM games ORDER BY created_at DESC LIMIT 24;
     `;
     return NextResponse.json(recent);

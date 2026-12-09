@@ -4,7 +4,7 @@ import type { GameSpec, SpriteSet } from './types';
 export function buildStandalonePlayableHtml(spec: GameSpec, sprites: SpriteSet): string {
   const { sheetDataUrl: _omit, ...lightSpec } = spec;
   void _omit;
-  const heroFramesJson = JSON.stringify(sprites.heroFrames.map(c => c.toDataURL('image/png')));
+  const heroFramesJson = JSON.stringify(sprites.heroRun.map(c => c.toDataURL('image/png')));
   const enemyFrameJson = JSON.stringify(sprites.enemyFrames[0].toDataURL('image/png'));
   const itemFrameJson = JSON.stringify(sprites.itemCanvas!.toDataURL('image/png'));
   const specJson = JSON.stringify(lightSpec).replace(/</g, '\\u003c');

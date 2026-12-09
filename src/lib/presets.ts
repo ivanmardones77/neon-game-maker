@@ -32,6 +32,8 @@ export interface GamePreset {
   artStyle: ArtStyle;
   theme: GameTheme;
   physics: GamePhysics;
+  /** Silueta del héroe procedural (si se omite se deduce del prompt) */
+  archetype?: 'samurai' | 'mecha' | 'witch' | 'frog' | 'ghost' | 'pirate';
 }
 
 type P = Omit<GamePreset, 'slug'> & { slug?: string };
@@ -132,6 +134,102 @@ const RAW: P[] = [
     template: 'boss_arena', artStyle: 'sakuga',
     theme: { skyTop: '#1f0808', skyBot: '#3d1010', ground: '#541616', accent: '#fb923c', heroPrimary: '#34d399', heroSecondary: '#fef08a', enemyPrimary: '#ef4444', itemPrimary: '#fdba74' },
     physics: { moveSpeed: 305, gravity: 1380, jumpForce: 565, spawnInterval: 1.55, hitstopMs: 65 }
+  },
+  {
+    id: "samurai_cat", emoji: "🐱", shortTitle: "Gato Samurái", subtitle: "Plataformas · v2",
+    title: "Gato Samurái", slug: "samurai-cat-v2",
+    prompt: "Un gato samurái en un templo flotante luchando contra farolillos fantasma",
+    template: "platformer", artStyle: "classic_cine", archetype: "samurai",
+    theme: { skyTop: '#141b33', skyBot: '#291d3a', ground: '#334155', accent: '#38bdf8', heroPrimary: '#818cf8', heroSecondary: '#fde047', enemyPrimary: '#fb7185', itemPrimary: '#38bdf8' },
+    physics: { moveSpeed: 280, gravity: 1350, jumpForce: 545, spawnInterval: 1.4, hitstopMs: 50 }
+  },
+  {
+    id: "axolotl_bio", emoji: "🦎", shortTitle: "Ajolote Bio-Lab", subtitle: "Plataformas · v2",
+    title: "Ajolote Bio-Lab", slug: "axolotl-bio-v2",
+    prompt: "Un ajolote científico con mochila jetpack explorando un invernadero bioluminiscente",
+    template: "platformer", artStyle: "classic_cine", archetype: "frog",
+    theme: { skyTop: '#06282d', skyBot: '#0f3d3e', ground: '#1e3a2f', accent: '#34d399', heroPrimary: '#f472b6', heroSecondary: '#67e8f9', enemyPrimary: '#fb923c', itemPrimary: '#34d399' },
+    physics: { moveSpeed: 280, gravity: 1350, jumpForce: 545, spawnInterval: 1.4, hitstopMs: 50 }
+  },
+  {
+    id: "toaster_1930", emoji: "🍞", shortTitle: "Tostadora 1930s", subtitle: "Runner · v2",
+    title: "Tostadora 1930s", slug: "toaster-1930-v2",
+    prompt: "Una tostadora vintage de latón estilo dibujos animados 1930 esquivando tazas de café",
+    template: "runner", artStyle: "rubberhose", archetype: "mecha",
+    theme: { skyTop: '#18181b', skyBot: '#27272a', ground: '#3f3f46', accent: '#f4f1ea', heroPrimary: '#f4f1ea', heroSecondary: '#fbbf24', enemyPrimary: '#a1a1aa', itemPrimary: '#f4f1ea' },
+    physics: { moveSpeed: 330, gravity: 1550, jumpForce: 580, spawnInterval: 1.25, hitstopMs: 60 }
+  },
+  {
+    id: "astro_survivor", emoji: "🚀", shortTitle: "Horda Estelar", subtitle: "Survivor 360° · v2",
+    title: "Horda Estelar", slug: "astro-survivor-v2",
+    prompt: "Un caballero espacial rodeado de drones alienígenas en una estación orbital neón",
+    template: "survivor", artStyle: "sakuga", archetype: "mecha",
+    theme: { skyTop: '#090d16', skyBot: '#17153b', ground: '#1e1b4b', accent: '#c084fc', heroPrimary: '#38bdf8', heroSecondary: '#f43f5e', enemyPrimary: '#a855f7', itemPrimary: '#c084fc' },
+    physics: { moveSpeed: 245, gravity: 0, jumpForce: 0, spawnInterval: 1.0, hitstopMs: 40 }
+  },
+  {
+    id: "kintsugi_boss", emoji: "🏺", shortTitle: "Gólem Kintsugi", subtitle: "Boss Arena · v2",
+    title: "Gólem Kintsugi", slug: "kintsugi-boss-v2",
+    prompt: "Un guerrero de porcelana dorada enfrentándose a un coloso de obsidiana en la arena",
+    template: "boss_arena", artStyle: "classic_cine", archetype: "samurai",
+    theme: { skyTop: '#231715', skyBot: '#3b231e', ground: '#44322d', accent: '#fbbf24', heroPrimary: '#f8fafc', heroSecondary: '#f59e0b', enemyPrimary: '#ef4444', itemPrimary: '#fbbf24' },
+    physics: { moveSpeed: 300, gravity: 1400, jumpForce: 560, spawnInterval: 1.6, hitstopMs: 65 }
+  },
+  {
+    id: "cyber_ninja", emoji: "🥷", shortTitle: "Cyber Ninja", subtitle: "Runner · v2",
+    title: "Cyber Ninja", slug: "cyber-ninja-v2",
+    prompt: "Un ninja cibernético saltando entre rascacielos lluviosos de Neo-Tokio",
+    template: "runner", artStyle: "sakuga", archetype: "samurai",
+    theme: { skyTop: '#09090b', skyBot: '#1e1b4b', ground: '#0f172a', accent: '#22d3ee', heroPrimary: '#06b6d4', heroSecondary: '#f43f5e', enemyPrimary: '#eab308', itemPrimary: '#22d3ee' },
+    physics: { moveSpeed: 330, gravity: 1550, jumpForce: 580, spawnInterval: 1.25, hitstopMs: 60 }
+  },
+  {
+    id: "witch_forest", emoji: "🧙‍♀️", shortTitle: "Bruja del Bosque", subtitle: "Survivor 360° · v2",
+    title: "Bruja del Bosque", slug: "witch-forest-v2",
+    prompt: "Una bruja aprendiz lanzando chispas estelares contra setas encantadas en el bosque",
+    template: "survivor", artStyle: "classic_cine", archetype: "witch",
+    theme: { skyTop: '#1a1033', skyBot: '#2e1a47', ground: '#27293d', accent: '#f472b6', heroPrimary: '#a855f7', heroSecondary: '#fde047', enemyPrimary: '#4ade80', itemPrimary: '#f472b6' },
+    physics: { moveSpeed: 245, gravity: 0, jumpForce: 0, spawnInterval: 1.0, hitstopMs: 40 }
+  },
+  {
+    id: "frog_paladin", emoji: "🐸", shortTitle: "Rana Paladín", subtitle: "Plataformas · v2",
+    title: "Rana Paladín", slug: "frog-paladin-v2",
+    prompt: "Una rana caballero con escudo dorado saltando sobre nenúfares en un pantano mágico",
+    template: "platformer", artStyle: "pixel16", archetype: "frog",
+    theme: { skyTop: '#0f291e', skyBot: '#1a4332', ground: '#2d4f3e', accent: '#a3e635', heroPrimary: '#4ade80', heroSecondary: '#facc15', enemyPrimary: '#f87171', itemPrimary: '#a3e635' },
+    physics: { moveSpeed: 280, gravity: 1350, jumpForce: 545, spawnInterval: 1.4, hitstopMs: 50 }
+  },
+  {
+    id: "ghost_train", emoji: "👻", shortTitle: "Expreso Fantasma", subtitle: "Runner · v2",
+    title: "Expreso Fantasma", slug: "ghost-train-v2",
+    prompt: "Un espectro detective corriendo sobre los vagones de un tren nocturno embrujado",
+    template: "runner", artStyle: "rubberhose", archetype: "ghost",
+    theme: { skyTop: '#0c0a14', skyBot: '#1d1930', ground: '#27272a', accent: '#e4e4e7', heroPrimary: '#f4f1ea', heroSecondary: '#38bdf8', enemyPrimary: '#fb7185', itemPrimary: '#e4e4e7' },
+    physics: { moveSpeed: 330, gravity: 1550, jumpForce: 580, spawnInterval: 1.25, hitstopMs: 60 }
+  },
+  {
+    id: "dragon_forge", emoji: "🐉", shortTitle: "Forja del Dragón", subtitle: "Boss Arena · v2",
+    title: "Forja del Dragón", slug: "dragon-forge-v2",
+    prompt: "Un herrero rúnico desafiando al dragón mecánico en el corazón de un volcán",
+    template: "boss_arena", artStyle: "sakuga", archetype: "mecha",
+    theme: { skyTop: '#240b0b', skyBot: '#451212', ground: '#291d1d', accent: '#fb923c', heroPrimary: '#f97316', heroSecondary: '#fef08a', enemyPrimary: '#dc2626', itemPrimary: '#fb923c' },
+    physics: { moveSpeed: 300, gravity: 1400, jumpForce: 560, spawnInterval: 1.6, hitstopMs: 65 }
+  },
+  {
+    id: "slime_king", emoji: "👑", shortTitle: "Rey Slime", subtitle: "Survivor 360° · v2",
+    title: "Rey Slime", slug: "slime-king-v2",
+    prompt: "Un pequeño slime con corona defendiendo su castillo de cristal contra murciélagos",
+    template: "survivor", artStyle: "pixel16", archetype: "frog",
+    theme: { skyTop: '#0c1e35', skyBot: '#153257', ground: '#1e3a5f', accent: '#38bdf8', heroPrimary: '#22d3ee', heroSecondary: '#fde047', enemyPrimary: '#f43f5e', itemPrimary: '#38bdf8' },
+    physics: { moveSpeed: 245, gravity: 0, jumpForce: 0, spawnInterval: 1.0, hitstopMs: 40 }
+  },
+  {
+    id: "pirate_sky", emoji: "🏴‍☠️", shortTitle: "Pirata Celeste", subtitle: "Plataformas · v2",
+    title: "Pirata Celeste", slug: "pirate-sky-v2",
+    prompt: "Un corsario de las nubes abordando galeones voladores al atardecer",
+    template: "platformer", artStyle: "classic_cine", archetype: "samurai",
+    theme: { skyTop: '#2b192e', skyBot: '#5c2c3d', ground: '#3b282c', accent: '#fbbf24', heroPrimary: '#fb7185', heroSecondary: '#fde047', enemyPrimary: '#60a5fa', itemPrimary: '#fbbf24' },
+    physics: { moveSpeed: 280, gravity: 1350, jumpForce: 545, spawnInterval: 1.4, hitstopMs: 50 }
   }
 ];
 

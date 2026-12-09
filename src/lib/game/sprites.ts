@@ -1,4 +1,6 @@
-import type { ArtStyle, GameTheme, HeroArchetype, SpriteSet } from './types';
+import type { ArtStyle, GameTheme, HeroArchetype, SheetSlot, SlotSheets, SpriteSet } from './types';
+
+export type HeroAction = 'idle' | 'run' | 'jump' | 'attack';
 
 export const SPRITE_SIZE = 64;
 const INK = '#090a0f';
@@ -54,7 +56,13 @@ function applyStylePostEffect(canvas: HTMLCanvasElement, artStyle: ArtStyle, glo
   return canvas;
 }
 
-export function drawHeroSpriteFrame(frameIdx: number, theme: GameTheme, artStyle: ArtStyle, arch: HeroArchetype = 'samurai'): HTMLCanvasElement {
+export function drawHeroSpriteFrame(
+  frameIdx: number,
+  theme: GameTheme,
+  artStyle: ArtStyle,
+  arch: HeroArchetype = 'samurai',
+  action: HeroAction = 'run'
+): HTMLCanvasElement {
   const c = createCanvas(64, 64);
   const ctx = c.getContext('2d')!;
   const art = artStyle;
@@ -67,12 +75,38 @@ export function drawHeroSpriteFrame(frameIdx: number, theme: GameTheme, artStyle
   const inkCol = is1930s ? '#111113' : '#09090b';
   const inkWidth = is1930s ? 3.4 : isSakuga ? 2.4 : 2.7;
 
-  const bounce = frameIdx === 1 ? -3 : frameIdx === 2 ? -5 : frameIdx === 3 ? 2 : 0;
-  const sx = frameIdx === 3 ? 1.15 : frameIdx === 2 ? 0.88 : 1.0;
-  const sy = frameIdx === 3 ? 0.85 : frameIdx === 2 ? 1.14 : 1.0;
+  let bounce = 0, sx = 1.0, sy = 1.0, tilt = 0, legSwing = 0, swordAngle = -0.2;
+  if (action === 'idle') {
+    bounce = frameIdx % 2 === 1 ? -1.5 : 0;
+    sx = frameIdx === 1 ? 0.97 : frameIdx === 3 ? 1.03 : 1.0;
+    sy = frameIdx === 1 ? 1.03 : frameIdx === 3 ? 0.97 : 1.0;
+    swordAngle = -0.15 + (frameIdx % 2) * 0.08;
+  } else if (action === 'jump') {
+    bounce = frameIdx === 0 ? 2 : frameIdx === 1 ? -5 : frameIdx === 2 ? -7 : -2;
+    sx = frameIdx === 0 ? 1.16 : frameIdx === 1 ? 0.85 : 0.94;
+    sy = frameIdx === 0 ? 0.84 : frameIdx === 1 ? 1.18 : 1.06;
+    tilt = frameIdx === 1 ? -0.12 : frameIdx === 3 ? 0.14 : 0;
+    legSwing = frameIdx === 1 ? 7 : frameIdx === 2 ? 9 : -4;
+    swordAngle = -0.85;
+  } else if (action === 'attack') {
+    bounce = frameIdx === 2 ? -2 : 0;
+    sx = frameIdx === 1 ? 0.9 : frameIdx === 2 ? 1.22 : 1.04;
+    sy = frameIdx === 1 ? 1.1 : frameIdx === 2 ? 0.86 : 0.98;
+    tilt = frameIdx === 1 ? -0.22 : frameIdx === 2 ? 0.28 : 0.12;
+    legSwing = frameIdx === 2 ? 8 : -3;
+    swordAngle = frameIdx === 0 ? -0.3 : frameIdx === 1 ? -1.35 : frameIdx === 2 ? 0.95 : 0.35;
+  } else {
+    bounce = frameIdx === 1 ? -3 : frameIdx === 2 ? -5 : frameIdx === 3 ? 2 : 0;
+    sx = frameIdx === 3 ? 1.15 : frameIdx === 2 ? 0.88 : 1.0;
+    sy = frameIdx === 3 ? 0.85 : frameIdx === 2 ? 1.14 : 1.0;
+    tilt = 0.08;
+    legSwing = frameIdx === 1 ? 7 : frameIdx === 3 ? -7 : 0;
+    swordAngle = frameIdx === 2 ? -0.55 : 0.1;
+  }
 
   ctx.save();
   ctx.translate(32, 56 + bounce);
+  ctx.rotate(tilt);
   ctx.scale(sx, sy);
   ctx.lineWidth = inkWidth;
   ctx.lineJoin = 'round';
@@ -96,7 +130,6 @@ export function drawHeroSpriteFrame(frameIdx: number, theme: GameTheme, artStyle
   ctx.stroke();
 
   // Piernas (en 1930s son curvas "rubber-hose" con zapatos grandes)
-  const legSwing = (frameIdx === 1 ? 6 : frameIdx === 3 ? -6 : 0);
   if (is1930s) {
     ctx.beginPath();
     ctx.moveTo(-7, -14); ctx.quadraticCurveTo(-12 + legSwing, -7, -9 + legSwing, -2);
@@ -186,13 +219,24 @@ export function drawHeroSpriteFrame(frameIdx: number, theme: GameTheme, artStyle
     drawRoundRect(ctx, -3, -45, 16, 7, 3.5, true, true);
   }
 
-  // Arma / Espada
+  // Arma / Espada articulada según pose
+  ctx.save();
+  ctx.translate(11, -24);
+  ctx.rotate(swordAngle);
   ctx.strokeStyle = heroSecondary;
-  ctx.lineWidth = isSakuga ? 4.2 : 3.0;
+  ctx.lineWidth = isSakuga ? 4.4 : 3.2;
   ctx.beginPath();
-  ctx.moveTo(11, -24);
-  ctx.lineTo(26, frameIdx === 2 ? -40 : -15);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(18, 0);
   ctx.stroke();
+  if (action === 'attack' && frameIdx === 2) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, -1.1, 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   ctx.restore();
   return applyStylePostEffect(c, art, theme.heroSecondary, frameIdx);
@@ -269,6 +313,154 @@ export function drawItemSprite(theme: GameTheme, artStyle: ArtStyle): HTMLCanvas
   return applyStylePostEffect(c, artStyle, theme.heroSecondary, 0);
 }
 
+/** Proyectil / impacto de energía (4 fotogramas: chispa, expansión, impacto, disipa). */
+export function drawVfxFrame(frameIdx: number, theme: GameTheme, artStyle: ArtStyle): HTMLCanvasElement {
+  const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
+  const ctx = c.getContext('2d')!;
+  const col = artStyle === 'rubberhose' ? '#f4f1ea' : theme.heroSecondary || '#fde047';
+  const core = artStyle === 'rubberhose' ? '#a1a1aa' : theme.accent || '#38bdf8';
+  const radii = [10, 17, 23, 14];
+  const r = radii[frameIdx % 4];
+
+  ctx.save();
+  ctx.translate(32, 32);
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = 2.2;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  const spikes = 8;
+  for (let i = 0; i < spikes * 2; i++) {
+    const ang = (i / (spikes * 2)) * Math.PI * 2 + frameIdx * 0.35;
+    const rad = i % 2 === 0 ? r : r * 0.48;
+    const x = Math.cos(ang) * rad;
+    const y = Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  return applyStylePostEffect(c, artStyle, theme.accent, frameIdx);
+}
+
+/** Quita un fondo liso conectado a los bordes (flood-fill desde las esquinas). */
+export function removeSolidBgFromCanvas(src: HTMLCanvasElement, tolerance = 42): HTMLCanvasElement {
+  const w = src.width, h = src.height;
+  const out = createCanvas(w, h);
+  const ctx = out.getContext('2d')!;
+  ctx.drawImage(src, 0, 0);
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+
+  const corners = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + (w - 1)) * 4];
+  let r = 0, g = 0, b = 0, cnt = 0;
+  corners.forEach(idx => {
+    if (d[idx + 3] > 210) { r += d[idx]; g += d[idx + 1]; b += d[idx + 2]; cnt++; }
+  });
+  if (cnt < 3) return out;
+  r /= cnt; g /= cnt; b /= cnt;
+
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0, tail = 0;
+  const pushIfMatch = (x: number, y: number) => {
+    const pos = y * w + x;
+    if (visited[pos]) return;
+    const i = pos * 4;
+    if (Math.hypot(d[i] - r, d[i + 1] - g, d[i + 2] - b) <= tolerance) { visited[pos] = 1; queue[tail++] = pos; }
+  };
+  for (let x = 0; x < w; x++) { pushIfMatch(x, 0); pushIfMatch(x, h - 1); }
+  for (let y = 0; y < h; y++) { pushIfMatch(0, y); pushIfMatch(w - 1, y); }
+  while (head < tail) {
+    const pos = queue[head++];
+    const px = pos % w, py = (pos / w) | 0;
+    d[pos * 4 + 3] = 0;
+    if (px > 0) pushIfMatch(px - 1, py);
+    if (px < w - 1) pushIfMatch(px + 1, py);
+    if (py > 0) pushIfMatch(px, py - 1);
+    if (py < h - 1) pushIfMatch(px, py + 1);
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+export interface SlotMeta { title: string; short: string; sizeBadge: string; guide: string; promptAction: string }
+
+export const SHEET_SLOT_ORDER: SheetSlot[] = ['heroIdle', 'heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item'];
+
+export const SHEET_SLOT_META: Record<SheetSlot, SlotMeta> = {
+  heroIdle: { title: '🧍 Héroe · Quieto / Respirando (Idle)', short: '🧍 Quieto', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Pose Base] → [F2: Inhala] → [F3: Ápice] → [F4: Exhala]', promptAction: 'idle breathing combat stance animation cycle, subtle bounce' },
+  heroRun: { title: '🏃 Héroe · Andar / Correr (Run)', short: '🏃 Correr', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Paso Der.] → [F2: Impulso] → [F3: Paso Izq.] → [F4: Vuelo]', promptAction: 'energetic side-scrolling running cycle animation' },
+  heroJump: { title: '🦘 Héroe · Salto y Caída (Jump)', short: '🦘 Salto', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Agachado] → [F2: Despegue] → [F3: En el Aire] → [F4: Caída]', promptAction: 'jump animation sequence: crouch anticipation, upward leap, mid-air apex, downward fall' },
+  heroAttack: { title: '⚔️ Héroe · Ataque / Golpe (Attack)', short: '⚔️ Ataque', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Guardia] → [F2: Carga] → [F3: Corte Smear] → [F4: Recupera]', promptAction: 'dynamic weapon slash attack sequence with anticipation and follow-through' },
+  vfx: { title: '💥 VFX · Proyectil / Impacto / Energía', short: '💥 VFX', sizeBadge: '256×64 px (4 cuadros)', guide: '[F1: Chispa] → [F2: Expansión] → [F3: Impacto Max] → [F4: Disipa]', promptAction: 'energy slash projectile and impact burst VFX animation frames' },
+  enemy: { title: '👾 Enemigo Principal', short: '👾 Enemigo', sizeBadge: '128×128 px (1 cuadro o tira)', guide: 'Mirando hacia la izquierda (hacia el jugador) · Fondo transparente', promptAction: 'enemy monster character sprite facing left, menacing silhouette' },
+  item: { title: '💎 Orbe / Moneda / Coleccionable', short: '💎 Orbe', sizeBadge: '64×64 px (1 cuadro)', guide: 'Gema, moneda o estrella brillante centrada · Fondo transparente', promptAction: 'glowing collectible energy gem / coin icon sprite' }
+};
+
+const STYLE_DESC: Record<ArtStyle, string> = {
+  rubberhose: '1930s vintage black-and-white rubber-hose cartoon ink style (Cuphead aesthetic)',
+  sakuga: 'high-contrast anime sakuga 2D action style with glowing neon energy',
+  pixel16: 'crisp 16-bit retro pixel art sprite style',
+  classic_cine: 'clean hand-drawn cel-shaded 2D indie game art style'
+};
+
+/** Prompt listo para pegar en Gemini / AI Studio (fondo blanco liso para quitarlo después). */
+export function buildNanoBananaPromptForSlot(slot: SheetSlot, subject: string, artStyle: ArtStyle): string {
+  const meta = SHEET_SLOT_META[slot];
+  const layout = slot === 'enemy' || slot === 'item'
+    ? 'Single centered character/item sprite'
+    : '4 animation frames arranged in a single horizontal row (left to right), equal cell spacing';
+  return `2D game sprite sheet of (${subject || '2D hero warrior character'}), ${meta.promptAction}. ${layout}, consistent proportions and colors, ${STYLE_DESC[artStyle]}, isolated on a solid pure white background (#FFFFFF), no text, no watermark, no shadows on the background.`;
+}
+
+/** Imagen subida → fotogramas 64×64 (tira horizontal de 2-8 cuadros, o imagen única con rebote). */
+export function framesFromImageForSlot(src: HTMLCanvasElement, slot: SheetSlot): HTMLCanvasElement[] {
+  if (slot === 'enemy' || slot === 'item') {
+    const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
+    c.getContext('2d')!.drawImage(src, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
+    return [c];
+  }
+  if (src.width >= src.height * 2.2) {
+    const count = Math.max(2, Math.min(8, Math.round(src.width / src.height)));
+    const fw = src.width / count;
+    return Array.from({ length: count }, (_, i) => {
+      const fc = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
+      fc.getContext('2d')!.drawImage(src, i * fw, 0, fw, src.height, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      return fc;
+    });
+  }
+  return [0, 1, 2, 3].map(i => {
+    const fc = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
+    const bounce = i === 1 ? -3 : i === 2 ? -5 : i === 3 ? 2 : 0;
+    fc.getContext('2d')!.drawImage(src, 4, 4 + bounce, 56, 56);
+    return fc;
+  });
+}
+
+/** Lee un File de imagen y lo convierte a canvas (con fondo liso eliminado opcionalmente). */
+export async function canvasFromFile(file: File, removeBg: boolean): Promise<HTMLCanvasElement> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+  const img = await loadImage(dataUrl);
+  const c = createCanvas(img.width, img.height);
+  c.getContext('2d')!.drawImage(img, 0, 0);
+  return removeBg ? removeSolidBgFromCanvas(c, 42) : c;
+}
+
+/** Tira horizontal PNG con los fotogramas de una ranura. */
+export function stripDataUrl(frames: HTMLCanvasElement[]): string {
+  return sheetFromFrames(frames).toDataURL('image/png');
+}
+
 /** Sprites 100 % locales (0 ms, sin API). */
 export function buildSpritesLocal(
   theme: GameTheme,
@@ -276,8 +468,13 @@ export function buildSpritesLocal(
   arch: HeroArchetype = 'samurai',
   seed = 0
 ): SpriteSet {
+  const hero = (action: HeroAction) => [0, 1, 2, 3].map(i => drawHeroSpriteFrame(i, theme, artStyle, arch, action));
   return {
-    heroFrames: [0, 1, 2, 3].map(i => drawHeroSpriteFrame(i, theme, artStyle, arch)),
+    heroIdle: hero('idle'),
+    heroRun: hero('run'),
+    heroJump: hero('jump'),
+    heroAttack: hero('attack'),
+    vfxFrames: [0, 1, 2, 3].map(i => drawVfxFrame(i, theme, artStyle)),
     enemyFrames: [0, 1].map(i => drawEnemySpriteFrame(i, theme, artStyle, seed)),
     itemCanvas: drawItemSprite(theme, artStyle)
   };
@@ -292,10 +489,11 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Trocea una hoja horizontal de 4 poses en 4 canvas 64×64. */
-export function framesFromSheet(img: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement[] {
-  const fw = img.width / 4;
-  return [0, 1, 2, 3].map(i => {
+/** Trocea una tira horizontal en canvas 64×64 (por defecto 4 poses; n = ancho/alto si es más ancha). */
+export function framesFromSheet(img: CanvasImageSource & { width: number; height: number }, count?: number): HTMLCanvasElement[] {
+  const n = count ?? (img.width >= img.height * 2.2 ? Math.max(1, Math.min(8, Math.round(img.width / img.height))) : 4);
+  const fw = img.width / n;
+  return Array.from({ length: n }, (_, i) => {
     const c = createCanvas(SPRITE_SIZE, SPRITE_SIZE);
     const ctx = c.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
@@ -319,29 +517,47 @@ export function framesFromUpload(img: HTMLImageElement): HTMLCanvasElement[] {
 }
 
 export function sheetFromFrames(frames: HTMLCanvasElement[]): HTMLCanvasElement {
-  const sheet = createCanvas(SPRITE_SIZE * 4, SPRITE_SIZE);
+  const sheet = createCanvas(SPRITE_SIZE * Math.max(1, frames.length), SPRITE_SIZE);
   const ctx = sheet.getContext('2d')!;
   frames.forEach((f, i) => ctx.drawImage(f, i * SPRITE_SIZE, 0));
   return sheet;
 }
 
-/** Construye sprites del juego a partir del spec (hoja personalizada opcional). */
-export async function loadSprites(
-  theme: GameTheme,
-  artStyle: ArtStyle,
-  sheetDataUrl?: string | null,
-  arch: HeroArchetype = 'samurai',
-  seed = 0
-): Promise<SpriteSet> {
-  const set = buildSpritesLocal(theme, artStyle, arch, seed);
-  if (sheetDataUrl) {
+export interface LoadSpriteOptions {
+  /** Hoja del pintor 16×16 (4 poses): se usa como héroe en todas las acciones */
+  sheetDataUrl?: string | null;
+  /** Hojas por ranura; tienen prioridad sobre el pintor y los sprites procedurales */
+  sheets?: SlotSheets;
+  arch?: HeroArchetype;
+  seed?: number;
+}
+
+/** Construye los sprites del juego a partir del spec (procedurales + hojas personalizadas). */
+export async function loadSprites(theme: GameTheme, artStyle: ArtStyle, opts: LoadSpriteOptions = {}): Promise<SpriteSet> {
+  const set = buildSpritesLocal(theme, artStyle, opts.arch ?? 'samurai', opts.seed ?? 0);
+
+  if (opts.sheetDataUrl) {
     try {
-      const img = await loadImage(sheetDataUrl);
-      set.heroFrames = framesFromSheet(img);
-    } catch {
-      /* se conserva el héroe procedural */
-    }
+      const frames = framesFromSheet(await loadImage(opts.sheetDataUrl), 4);
+      set.heroIdle = frames; set.heroRun = frames; set.heroJump = frames; set.heroAttack = frames;
+    } catch { /* se conserva el héroe procedural */ }
   }
+
+  const sheets = opts.sheets ?? {};
+  await Promise.all((Object.keys(sheets) as SheetSlot[]).map(async slot => {
+    const url = sheets[slot];
+    if (!url) return;
+    try {
+      const frames = framesFromSheet(await loadImage(url));
+      if (slot === 'heroIdle') set.heroIdle = frames;
+      else if (slot === 'heroRun') set.heroRun = frames;
+      else if (slot === 'heroJump') set.heroJump = frames;
+      else if (slot === 'heroAttack') set.heroAttack = frames;
+      else if (slot === 'vfx') set.vfxFrames = frames;
+      else if (slot === 'enemy') set.enemyFrames = [frames[0], frames[0]];
+      else if (slot === 'item') set.itemCanvas = frames[0];
+    } catch { /* hoja corrupta: se ignora */ }
+  }));
   return set;
 }
 
