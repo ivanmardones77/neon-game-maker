@@ -404,7 +404,7 @@ export function removeSolidBgFromCanvas(src: HTMLCanvasElement, tolerance = 42):
 
 export interface SlotMeta { title: string; short: string; sizeBadge: string; guide: string; promptAction: string }
 
-export const SHEET_SLOT_ORDER: SheetSlot[] = ['heroIdle', 'heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item', 'bg', 'platform'];
+export const SHEET_SLOT_ORDER: SheetSlot[] = ['heroIdle', 'heroRun', 'heroJump', 'heroAttack', 'vfx', 'enemy', 'item', 'boss', 'bg', 'bgMid', 'platform'];
 
 export const SHEET_SLOT_META: Record<SheetSlot, SlotMeta> = {
   heroIdle: { title: '🧍 Héroe · Quieto / Respirando (Idle)', short: '🧍 Quieto', sizeBadge: '512×128 px (4 cuadros)', guide: '[F1: Pose Base] → [F2: Inhala] → [F3: Ápice] → [F4: Exhala]', promptAction: 'idle breathing combat stance animation cycle, subtle bounce' },
@@ -415,6 +415,8 @@ export const SHEET_SLOT_META: Record<SheetSlot, SlotMeta> = {
   enemy: { title: '👾 Enemigo Principal', short: '👾 Enemigo', sizeBadge: '1 cuadro o tira de 2-8', guide: 'Mirando hacia la izquierda (hacia el jugador) · Fondo transparente', promptAction: 'enemy monster character sprite facing left, menacing silhouette' },
   item: { title: '💎 Orbe / Moneda / Coleccionable', short: '💎 Orbe', sizeBadge: '64×64 px (1 cuadro)', guide: 'Gema, moneda o estrella brillante centrada · Fondo transparente', promptAction: 'glowing collectible energy gem / coin icon sprite' },
   bg: { title: '🌄 Fondo del escenario', short: '🌄 Fondo', sizeBadge: '960×440 px · 16:9', guide: 'Paisaje completo sin personajes · se muestra a pantalla completa', promptAction: 'full 2D side-scrolling game background scenery' },
+  bgMid: { title: '🏛️ Parallax capa media', short: '🏛️ Parallax 2', sizeBadge: '960×440 px · con transparencia', guide: 'Columnas, ruinas y arcos en primer plano medio · fondo transparente', promptAction: 'midground architectural pillars, arches and ruins layer' },
+  boss: { title: '👑 Jefe Boss colosal', short: '👑 Boss', sizeBadge: '1 imagen grande · Boss Arena', guide: 'Mirando a la izquierda · Fondo transparente', promptAction: 'colossal boss monster sprite facing left, imposing silhouette' },
   platform: { title: '🧱 Textura de plataforma / suelo', short: '🧱 Plataforma', sizeBadge: '256×64 px · se repite en mosaico', guide: 'Bloque horizontal con borde superior luminoso', promptAction: 'seamless horizontal stone/metal platform ledge texture with glowing top trim' }
 };
 
@@ -428,6 +430,8 @@ const STYLE_DESC: Record<ArtStyle, string> = {
 /** Prompt listo para pegar en Gemini / AI Studio (fondo blanco liso para quitarlo después). */
 export function buildNanoBananaPromptForSlot(slot: SheetSlot, subject: string, artStyle: ArtStyle): string {
   const meta = SHEET_SLOT_META[slot];
+  if (slot === 'bgMid') return `2D side-scrolling game midground layer (${subject || 'ruined gothic pillars and arches'}), ${meta.promptAction}, ${STYLE_DESC[artStyle]}, isolated on a flat solid bright green background (#00B140), zero characters, no text, no watermark.`;
+  if (slot === 'boss') return `Single 2D game colossal boss monster sprite of (${subject || 'giant demon lord'}), ${meta.promptAction}, centered, full body, ${STYLE_DESC[artStyle]}, isolated on a flat solid bright green background (#00B140), no text, no watermark.`;
   if (slot === 'bg') return `2D side-scrolling game background scenery (${subject || 'dark fantasy world'}), atmospheric depth, ${STYLE_DESC[artStyle]}, wide landscape, no characters, no UI, no text, no watermark.`;
   if (slot === 'platform') return `2D game platform ground tile texture (${subject || 'stone ledge'}), ${meta.promptAction}, ${STYLE_DESC[artStyle]}, full-frame horizontal strip filling the whole image edge to edge, no characters, no text, no watermark.`;
   const layout = slot === 'enemy' || slot === 'item'
@@ -439,8 +443,8 @@ export function buildNanoBananaPromptForSlot(slot: SheetSlot, subject: string, a
 export const SLOT_CELL = 128;
 
 /** Fondo / plataforma: recorte «cover» al tamaño final (sin quitar fondo). */
-export function processEnvImage(src: HTMLCanvasElement, slot: 'bg' | 'platform'): HTMLCanvasElement {
-  const [W, H] = slot === 'bg' ? [960, 440] : [256, 64];
+export function processEnvImage(src: HTMLCanvasElement, slot: 'bg' | 'platform' | 'bgMid'): HTMLCanvasElement {
+  const [W, H] = slot === 'platform' ? [256, 64] : [960, 440];
   const out = createCanvas(W, H);
   const k = Math.max(W / src.width, H / src.height);
   const sw = W / k, sh = H / k;
@@ -498,8 +502,8 @@ export function processSlotImage(
   slot: SheetSlot,
   opts: SlotProcessOptions = {}
 ): { frames: HTMLCanvasElement[]; heroScale?: number } {
-  const cell = SLOT_CELL;
-  const single = slot === 'item' || (slot === 'enemy' && src.width < src.height * 1.5);
+  const cell = slot === 'boss' ? 256 : SLOT_CELL;
+  const single = slot === 'item' || slot === 'boss' || (slot === 'enemy' && src.width < src.height * 1.5);
   const ctx0 = src.getContext('2d')!;
   const data = ctx0.getImageData(0, 0, src.width, src.height).data;
   const alpha = new Uint8ClampedArray(src.width * src.height);
@@ -514,7 +518,7 @@ export function processSlotImage(
       const dw = (bb[2] - bb[0]) * s, dh = (bb[3] - bb[1]) * s;
       f.getContext('2d')!.drawImage(src, bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1], (cell - dw) / 2, (cell - dh) / 2, dw, dh);
     }
-    if (slot === 'item') return { frames: [f] };
+    if (slot === 'item' || slot === 'boss') return { frames: [f] };
     const hero4 = [0, 1, 2, 3].map(i => {
       const fc = createCanvas(cell, cell);
       const bounce = i === 1 ? -4 : i === 2 ? -8 : i === 3 ? 3 : 0;
@@ -673,11 +677,11 @@ export async function loadSprites(theme: GameTheme, artStyle: ArtStyle, opts: Lo
     const url = sheets[slot];
     if (!url) return;
     try {
-      if (slot === 'bg' || slot === 'platform') {
+      if (slot === 'bg' || slot === 'platform' || slot === 'bgMid') {
         const img = await loadImage(url);
         const c = createCanvas(img.width, img.height);
         c.getContext('2d')!.drawImage(img, 0, 0);
-        if (slot === 'bg') set.bgCanvas = c; else set.platCanvas = c;
+        if (slot === 'bg') set.bgCanvas = c; else if (slot === 'bgMid') set.midBgCanvas = c; else set.platCanvas = c;
         return;
       }
       const frames = framesFromSheet(await loadImage(url));
@@ -688,6 +692,7 @@ export async function loadSprites(theme: GameTheme, artStyle: ArtStyle, opts: Lo
       else if (slot === 'vfx') set.vfxFrames = frames;
       else if (slot === 'enemy') set.enemyFrames = frames.length > 1 ? frames : [frames[0], frames[0]];
       else if (slot === 'item') set.itemCanvas = frames[0];
+      else if (slot === 'boss') set.bossCanvas = frames[0];
     } catch { /* hoja corrupta: se ignora */ }
   }));
   return set;

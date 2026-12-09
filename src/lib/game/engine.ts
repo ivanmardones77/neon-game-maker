@@ -721,10 +721,19 @@ export class GameEngine {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const hasBg = !!spr.bgCanvas;
+    const px = this.player ? this.player.x : canvas.width / 2;
+    const layer = (img: HTMLCanvasElement, k: number) => {
+      const off = -((px - canvas.width / 2) * k);
+      ctx.drawImage(img, off, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, off - canvas.width, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, off + canvas.width, 0, canvas.width, canvas.height);
+    };
     if (spr.bgCanvas) {
-      ctx.drawImage(spr.bgCanvas, 0, 0, canvas.width, canvas.height);
+      layer(spr.bgCanvas, 0.04);
       if (this.phase >= 2) { ctx.fillStyle = this.phase === 3 ? 'rgba(76,5,25,0.35)' : 'rgba(22,13,46,0.3)'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     }
+
+    if (spr.midBgCanvas) layer(spr.midBgCanvas, 0.12);
 
     if (!hasBg) {
     // Parallax 2.5D
@@ -792,9 +801,10 @@ export class GameEngine {
     if (enemyFrame) this.enemies.forEach(en => ctx.drawImage(enemyFrame, en.x - 8, en.y - 8, 52, 52));
 
     // Coloso
-    if (this.boss && enemyFrame) {
+    const bossImg = spr.bossCanvas || enemyFrame;
+    if (this.boss && bossImg) {
       const b = this.boss;
-      ctx.drawImage(enemyFrame, b.x - 10, b.y - 10, b.w + 20, b.h + 20);
+      ctx.drawImage(bossImg, b.x - 10, b.y - 10, b.w + 20, b.h + 20);
       const barW = 240;
       const bx = (canvas.width - barW) * 0.5;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';

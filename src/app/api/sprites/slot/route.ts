@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const maxDuration = 60;
 
-const MODEL = 'gemini-3.1-flash-image';
+// Modelo principal y alternativo (si el principal no está disponible o no tiene cuota en esa clave)
+const MODELS = ['gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
 
 interface Part { text?: string; inlineData?: { mimeType?: string; data: string } }
 
@@ -16,7 +17,7 @@ export async function POST(req: NextRequest) {
     const key = req.headers.get('x-gemini-key')?.trim();
     if (!key) return NextResponse.json({ error: 'Falta la clave de Gemini' }, { status: 400 });
 
-    const { prompt, aspectRatio = '4:1', referenceDataUrl } = await req.json();
+    const { prompt, aspectRatio = '4:1', referenceDataUrl, referenceMode = 'character' } = await req.json();
     const text = String(prompt || '').trim();
     if (!text) return NextResponse.json({ error: 'Prompt vacío' }, { status: 400 });
     const ratio = ['4:1', '1:1', '16:9', '3:2'].includes(aspectRatio) ? aspectRatio : '4:1';
@@ -26,19 +27,28 @@ export async function POST(req: NextRequest) {
       const m = referenceDataUrl.match(/^data:(image\/[a-z+.-]+);base64,(.+)$/i);
       if (m) {
         parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
-        parts.push({ text: `Use the character in the reference image: keep the exact same design, armor, colors, hair and art style. ${text}` });
+        parts.push({ text: referenceMode === 'style'
+          ? `Match the art style, line work, shading and color palette of the reference image so the new asset looks like part of the same game, but draw the new subject described here (do not copy the character itself). ${text}`
+          : `Use the character in the reference image: keep the exact same design, armor, colors, hair and art style. ${text}` });
       }
     }
     if (parts.length === 0) parts.push({ text });
 
-    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: ratio } }
-      })
-    });
+    let resp: Response | null = null;
+    for (let i = 0; i < MODELS.length; i++) {
+      // El modelo alternativo no admite 4:1: se pide 16:9 (las tiras se trocean por huecos igualmente)
+      const ar = i === 0 ? ratio : ratio === '4:1' ? '16:9' : ratio;
+      resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELS[i]}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: ar } }
+        })
+      });
+      if (resp.ok || ![404, 429, 400, 503].includes(resp.status)) break;
+    }
+    if (!resp) return NextResponse.json({ error: 'Sin respuesta de Gemini' }, { status: 502 });
 
     if (!resp.ok) {
       let detail = '';

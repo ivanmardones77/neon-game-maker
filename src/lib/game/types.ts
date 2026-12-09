@@ -31,7 +31,7 @@ export interface GameSpec {
   spriteSeed?: number;
 }
 
-export type SheetSlot = 'heroIdle' | 'heroRun' | 'heroJump' | 'heroAttack' | 'vfx' | 'enemy' | 'item' | 'bg' | 'platform';
+export type SheetSlot = 'heroIdle' | 'heroRun' | 'heroJump' | 'heroAttack' | 'vfx' | 'enemy' | 'item' | 'bg' | 'platform' | 'bgMid' | 'boss';
 export type SlotSheets = Partial<Record<SheetSlot, string>>;
 
 export type HeroArchetype = 'samurai' | 'mecha' | 'witch' | 'frog' | 'ghost' | 'pirate';
@@ -76,6 +76,10 @@ export interface SpriteSet {
   bgCanvas?: HTMLCanvasElement | null;
   /** Textura de plataforma/suelo (opcional) */
   platCanvas?: HTMLCanvasElement | null;
+  /** Capa media del parallax (con alfa) */
+  midBgCanvas?: HTMLCanvasElement | null;
+  /** Jefe colosal (Boss Arena); si falta se usa el enemigo */
+  bossCanvas?: HTMLCanvasElement | null;
 }
 
 export interface HudState {
